@@ -4,7 +4,7 @@ Confidence tables for **unsga3-bend** vs C# [Unsga3](https://github.com/AppSprou
 
 **No invented numbers.** Every IGD cell is a real `igd=` line from a dumped front. Reproduce with [`ab/oracle_multiseed.py`](../ab/oracle_multiseed.py) and [`ab/fixture_check.py`](../ab/fixture_check.py).
 
-These tables were refreshed on **2026-11-26** across all 15 seeds (135/135 scored, 0 skips) against C# `Unsga3` @ `b350a88` and Bend `2.0.40` (post-audit `next_pair` wrap fix, `@unsafe`-free proof wall, and C# PR #19). Current published hub package remains **0.2.2** (`import 0xd1de66b5d9157913a654c39186289f3d/lib.bend as Unsga3`). `unified-nsga-iii@0.2.0.0` still names `0xa2f9d6ef8c474468bf1de15ebe70c512`. The runs use `PymooCompatible`. The 0.1.2 RankNicheDistance fix is outside this default. Catalog measurements are a separate protocol: [ORACLE-CATALOG.md](ORACLE-CATALOG.md).
+These tables were refreshed on **2026-11-26** across all 15 seeds (135/135 scored, 0 skips) against C# `Unsga3` @ `b350a88` and Bend `2.0.40` (post-audit `next_pair` wrap fix, `@unsafe`-free proof wall, and C# PR #19). Current published hub package is **0.2.3** (`import 0x8ec67f2e1f7c722e8add8e3e607a1ca3/lib.bend as Unsga3`). `unified-nsga-iii@0.2.0.0` still names `0xa2f9d6ef8c474468bf1de15ebe70c512`. `import unified-nsga-iii@0.2.2.0/lib.bend as Unsga3` resolves to `0xd1de66b5d9157913a654c39186289f3d`. The runs use `PymooCompatible`. The 0.1.2 RankNicheDistance fix is outside this default. Catalog measurements are a separate protocol: [ORACLE-CATALOG.md](ORACLE-CATALOG.md).
 
 ## Protocol knobs
 
