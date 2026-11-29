@@ -1,12 +1,12 @@
 # Roadmap
 
-Living plan for **unsga3-bend**. This is a Bend rewrite, not a NuGet package. PackageId `Unsga3` stays the C# / NuGet / GitHub Packages stack. This tree is the Bend hub package beside it. Current hub version: **0.2.2** (content hash `0xd1de66b5d9157913a654c39186289f3d`). Previous hub version: **0.2.1** (`0x2bc7fb472c80bd6a0e04725c117edb2a`). Earlier hub versions: **0.2.0** (`0xa2f9d6ef8c474468bf1de15ebe70c512`), **0.1.2** (`0x527a2a4fa91b05a0250d7be0e11d232a`), **0.1.0** (`0xcd07e24a626a62e74603d48f436cd679`).
+Living plan for **unsga3-bend**. This is a Bend rewrite, not a NuGet package. PackageId `Unsga3` stays the C# / NuGet / GitHub Packages stack. This tree is the Bend hub package beside it. Current hub version: **0.2.3** (content hash `0x8ec67f2e1f7c722e8add8e3e607a1ca3`). Previous hub version: **0.2.2** (`0xd1de66b5d9157913a654c39186289f3d`). Earlier hub versions: **0.2.1** (`0x2bc7fb472c80bd6a0e04725c117edb2a`), **0.2.0** (`0xa2f9d6ef8c474468bf1de15ebe70c512`), **0.1.2** (`0x527a2a4fa91b05a0250d7be0e11d232a`), **0.1.0** (`0xcd07e24a626a62e74603d48f436cd679`).
 
 Public protocol: [EQUIVALENCE.md](EQUIVALENCE.md). How to check the tree: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## 0.1.0 scope (hub)
 
-Treat as **shipped** for a first hub visitor: v0 core, Pass 2 `Run` + samples, parallel maps, native `-o` dumps, closed `PROOF.bend`, ZDT2 quality protocol gens=250. GitHub **0.1.1** adds measured 15-seed IGD + Layer-1 fixture pass ([ORACLE-MULTISEED.md](ORACLE-MULTISEED.md)) and did not change the 0.1.0 hub hash. **0.1.2** re-published the hub (`import 0x527a2a4fa91b05a0250d7be0e11d232a/lib.bend as Unsga3`) and includes the RankNicheDistance fix. **0.2.0** re-published again (`import 0xa2f9d6ef8c474468bf1de15ebe70c512/lib.bend as Unsga3`) and adds the unconstrained catalog, Deb constraint-domination, the offspring duplicate contract, and the odd-N SBX fix. **0.2.1** re-published again (`import 0x2bc7fb472c80bd6a0e04725c117edb2a/lib.bend as Unsga3`) after the DTLZ3 axis clamp, OSY / TNK / C1-DTLZ1, and the CV-fill overflow fix. **0.2.2** re-published again (`import 0xd1de66b5d9157913a654c39186289f3d/lib.bend as Unsga3`) after the speed-dig keeps in `survival.bend` (niche bags, associate residual). A/B stays `PymooCompatible`.
+Treat as **shipped** for a first hub visitor: v0 core, Pass 2 `Run` + samples, parallel maps, native `-o` dumps, closed `PROOF.bend`, ZDT2 quality protocol gens=250. GitHub **0.1.1** adds measured 15-seed IGD + Layer-1 fixture pass ([ORACLE-MULTISEED.md](ORACLE-MULTISEED.md)) and did not change the 0.1.0 hub hash. **0.1.2** re-published the hub (`import 0x527a2a4fa91b05a0250d7be0e11d232a/lib.bend as Unsga3`) and includes the RankNicheDistance fix. **0.2.0** re-published again (`import 0xa2f9d6ef8c474468bf1de15ebe70c512/lib.bend as Unsga3`) and adds the unconstrained catalog, Deb constraint-domination, the offspring duplicate contract, and the odd-N SBX fix. **0.2.1** re-published again (`import 0x2bc7fb472c80bd6a0e04725c117edb2a/lib.bend as Unsga3`) after the DTLZ3 axis clamp, OSY / TNK / C1-DTLZ1, and the CV-fill overflow fix. **0.2.2** re-published again (`import 0xd1de66b5d9157913a654c39186289f3d/lib.bend as Unsga3`) after the speed-dig keeps in `survival.bend` (niche bags, associate residual). **0.2.3** re-published again (`import 0x8ec67f2e1f7c722e8add8e3e607a1ca3/lib.bend as Unsga3`) as the cleanup cut of #36–#49 already on main. A/B stays `PymooCompatible`.
 
 ## v0 — core (implemented)
 
@@ -129,11 +129,11 @@ Hub entry is `/lib.bend` (what bend printed), not `/src/lib.bend`.
 
 Hub entry is `/lib.bend` (what bend printed), not `/src/lib.bend`.
 
-`unified-nsga-iii@0.2.0.0` still names the 0.2.0 hash. Git tag `v0.2.1` and the GitHub Release exist: https://github.com/AppSprout-dev/unsga3-bend/releases/tag/v0.2.1.
+`unified-nsga-iii@0.2.0.0` still names the 0.2.0 hash. `import unified-nsga-iii@0.2.1.0/lib.bend as Unsga3` resolves to `0x2bc7fb472c80bd6a0e04725c117edb2a` (Bend 2.0.40). Git tag `v0.2.1` and the GitHub Release exist: https://github.com/AppSprout-dev/unsga3-bend/releases/tag/v0.2.1.
 
 - [x] `bend src/lib.bend --publish` (content hash `0x2bc7fb472c80bd6a0e04725c117edb2a`)
 - [x] Consumer import (`import 0x2bc7fb472c80bd6a0e04725c117edb2a/lib.bend as Unsga3`)
-- [ ] `bend link unified-nsga-iii@0.2.1.0 0x2bc7fb472c80bd6a0e04725c117edb2a`
+- [x] `bend link unified-nsga-iii@0.2.1.0 0x2bc7fb472c80bd6a0e04725c117edb2a` (`import unified-nsga-iii@0.2.1.0/lib.bend as Unsga3` resolves to that hash, Bend 2.0.40)
 - [x] Git tag `v0.2.1` and GitHub Release (https://github.com/AppSprout-dev/unsga3-bend/releases/tag/v0.2.1)
 
 ## Hub publish — 0.2.2
@@ -149,12 +149,34 @@ The last commit of a shipping PR carries the version bump, the changelog section
 
 Hub entry is `/lib.bend` (what bend printed), not `/src/lib.bend`.
 
-`unified-nsga-iii@0.2.0.0` still names the 0.2.0 hash. Once this commit is main's tip: `bend link unified-nsga-iii@0.2.2.0 0xd1de66b5d9157913a654c39186289f3d`, tag `v0.2.2`, and the GitHub Release.
+`unified-nsga-iii@0.2.0.0` still names the 0.2.0 hash. `import unified-nsga-iii@0.2.2.0/lib.bend as Unsga3` resolves to `0xd1de66b5d9157913a654c39186289f3d` (Bend 2.0.40). Git tag `v0.2.2` (commit `66f33bf`) and the GitHub Release exist: https://github.com/AppSprout-dev/unsga3-bend/releases/tag/v0.2.2.
 
 - [x] `bend src/lib.bend --publish` (content hash `0xd1de66b5d9157913a654c39186289f3d`)
 - [x] Consumer import (`import 0xd1de66b5d9157913a654c39186289f3d/lib.bend as Unsga3`)
-- [ ] `bend link unified-nsga-iii@0.2.2.0 0xd1de66b5d9157913a654c39186289f3d` (once this commit is main's tip)
-- [ ] Git tag `v0.2.2` and GitHub Release (once this commit is main's tip)
+- [x] `bend link unified-nsga-iii@0.2.2.0 0xd1de66b5d9157913a654c39186289f3d` (`import unified-nsga-iii@0.2.2.0/lib.bend as Unsga3` resolves to that hash, Bend 2.0.40)
+- [x] Git tag `v0.2.2` and GitHub Release (https://github.com/AppSprout-dev/unsga3-bend/releases/tag/v0.2.2, commit `66f33bf`)
+
+## Hub publish — 0.2.3
+
+**0.2.3** re-published the hub: `bend src/lib.bend --publish` (Bend 2.0.40). This is the cleanup cut for #36–#49, which reached main before this commit: the challenge fixture and proof-surface gate, the verify skill and its CI job, the experimental Metal associate notes (not the 0.3 Big-N Metal product path), the custom problem API, the `@unsafe` removal, the CBV and mating fixes, the scaling gate, best-of-k, and five new laws. The content hash changed because the import closure includes the `src` edits since v0.2.2. `src/lib.bend` is the hub entry. A/B stays `PymooCompatible`. Not nuget.org. Not GitHub Packages. No new IGD / HV / Wilcoxon cells in this cut. Big-N Metal stays Bend 0.3 (unchecked; needs Jason's go).
+
+The last commit of a shipping PR carries the version bump, the changelog section, and this hash. Merge once. Then `bend link`, the git tag, and the GitHub Release. 0.2.3 is the same shape as 0.2.2: the work reached main before that commit.
+
+Consumer `--check-only` (Bend 2.0.40) of `import 0xd1de66b5d9157913a654c39186289f3d/lib.bend as Unsga3` (and the same via `unified-nsga-iii@0.2.2.0`) exits 1: `SOME PROOFS FAIL`, `11 defs rely on unsafe or foreign code`, starting at `reference_directions.nth_comp.go`. The same file against `0x8ec67f2e1f7c722e8add8e3e607a1ca3` exits 0 `ALL PROOFS CHECK`. A runtime `bend file.bend` of the 0.2.2 package was not re-run.
+
+- Content hash: `0x8ec67f2e1f7c722e8add8e3e607a1ca3`
+- Printed import: `import 0x8ec67f2e1f7c722e8add8e3e607a1ca3/lib.bend as Lib`
+- Consumer import: `import 0x8ec67f2e1f7c722e8add8e3e607a1ca3/lib.bend as Unsga3`
+- Previous hub hash (0.2.2): `0xd1de66b5d9157913a654c39186289f3d`
+
+Hub entry is `/lib.bend` (what bend printed), not `/src/lib.bend`.
+
+`import unified-nsga-iii@0.2.2.0/lib.bend as Unsga3` resolves to `0xd1de66b5d9157913a654c39186289f3d`. Once this commit is main's tip: `bend link unified-nsga-iii@0.2.3.0 0x8ec67f2e1f7c722e8add8e3e607a1ca3`, tag `v0.2.3`, and the GitHub Release.
+
+- [x] `bend src/lib.bend --publish` (content hash `0x8ec67f2e1f7c722e8add8e3e607a1ca3`)
+- [x] Consumer import (`import 0x8ec67f2e1f7c722e8add8e3e607a1ca3/lib.bend as Unsga3`)
+- [ ] `bend link unified-nsga-iii@0.2.3.0 0x8ec67f2e1f7c722e8add8e3e607a1ca3` (once this commit is main's tip)
+- [ ] Git tag `v0.2.3` and GitHub Release (once this commit is main's tip)
 
 ## 0.2.x Bend speed (patch lane)
 
@@ -192,5 +214,5 @@ The unconstrained C# suite beside ZDT1 / ZDT2 / DTLZ2. Formulas live in [`src/pr
 - [x] `ab/dump_bend_run.py --problem` writes a real front. Omitted knobs for these names are a short smoke (partitions=4, pop=8, gens=3), not oracle gens
 - [x] Smoke: `bend src/catalog_smoke.bend` (evaluate at 0.5, short Run). Checker: `python3 ab/test_catalog_smoke.py`
 - [x] Measured IGD table for the catalog ([ORACLE-CATALOG.md](ORACLE-CATALOG.md), `ab/oracle_catalog.py`, seeds 1–15). pymoo Sphere is `skip:` (different box). The constrained rows in that file are the 2026-09-30 skips. Later cells are in [CONSTRAINED-SURFACES.md](CONSTRAINED-SURFACES.md). No HV / Wilcoxon.
-- [x] OSY, TNK, and C1-DTLZ1 (C# formulas, bounds, constraints). Feasible-only niching plus CV fill. Smoke: `bend src/constrained_smoke.bend -o`. In the 0.2.1 hub hash and the 0.2.2 hash (`src/lib.bend` does not re-export new symbols; the import closure does).
+- [x] OSY, TNK, and C1-DTLZ1 (C# formulas, bounds, constraints). Feasible-only niching plus CV fill. Smoke: `bend src/constrained_smoke.bend -o`. In the 0.2.1 hub hash, the 0.2.2 hash, and the 0.2.3 hash (`src/lib.bend` does not re-export new symbols; the import closure does).
 - [x] GD+ in [`ab/indicators.py`](../ab/indicators.py) (C# `GenerationalDistancePlus`). Hand case in `ab/test_gd_plus.py`. Bend has no indicator module; A/B IGD stays on the Python path.
