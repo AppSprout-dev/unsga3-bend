@@ -164,6 +164,46 @@
           },
           "margin_need": 0.09090909090909083,
           "margin": 0.091
+        },
+        "Intel(R) Xeon(R) 6973P-C": {
+          "logical_cpus": 4,
+          "median": 143.5,
+          "cv": 0.05121728732369712,
+          "within_cv": 0.02605840151896998,
+          "runs": [
+            "141256619238",
+            "142212236658",
+            "142215185088",
+            "142215185646",
+            "142215205324",
+            "142215205733"
+          ],
+          "run_medians": [
+            142.0,
+            143.0,
+            144.0,
+            141.0,
+            148.0,
+            161.0
+          ],
+          "within_cvs": [
+            0.020889350146958394,
+            0.02605840151896998,
+            0.020106730671880346,
+            0.013565150960275984,
+            0.02363227225517318,
+            0.012062864288129907
+          ],
+          "ci95": {
+            "n": 6,
+            "df": 5,
+            "mean": 146.5,
+            "sd": 7.503332592921628,
+            "low": 138.62573535599776,
+            "high": 154.37426464400224
+          },
+          "margin_need": 0.24844720496894412,
+          "margin": 0.249
         }
       }
     },
@@ -317,6 +357,46 @@
           },
           "margin_need": 0.09446515653047283,
           "margin": 0.095
+        },
+        "Intel(R) Xeon(R) 6973P-C": {
+          "logical_cpus": 4,
+          "median": 145.18834199999998,
+          "cv": 0.049216880674691314,
+          "within_cv": 0.02754633715959983,
+          "runs": [
+            "141256619238",
+            "142212236658",
+            "142215185088",
+            "142215185646",
+            "142215205324",
+            "142215205733"
+          ],
+          "run_medians": [
+            143.48334300000002,
+            144.1337,
+            146.24298399999998,
+            143.124301,
+            150.10737699999999,
+            162.128669
+          ],
+          "within_cvs": [
+            0.021339955436339493,
+            0.02754633715959983,
+            0.021815267349814378,
+            0.01473438919033952,
+            0.022033123705203744,
+            0.011952293765558222
+          ],
+          "ci95": {
+            "n": 6,
+            "df": 5,
+            "mean": 148.20339566666667,
+            "sd": 7.294108840110397,
+            "low": 140.54869788566089,
+            "high": 155.85809344767245
+          },
+          "margin_need": 0.2344356259410234,
+          "margin": 0.235
         }
       }
     },
@@ -470,6 +550,46 @@
           },
           "margin_need": 0.09090909090909083,
           "margin": 0.091
+        },
+        "Intel(R) Xeon(R) 6973P-C": {
+          "logical_cpus": 4,
+          "median": 143.5,
+          "cv": 0.05121728732369712,
+          "within_cv": 0.02605840151896998,
+          "runs": [
+            "141256619238",
+            "142212236658",
+            "142215185088",
+            "142215185646",
+            "142215205324",
+            "142215205733"
+          ],
+          "run_medians": [
+            142.0,
+            143.0,
+            144.0,
+            141.0,
+            148.0,
+            161.0
+          ],
+          "within_cvs": [
+            0.020889350146958394,
+            0.02605840151896998,
+            0.020106730671880346,
+            0.013565150960275984,
+            0.02363227225517318,
+            0.012062864288129907
+          ],
+          "ci95": {
+            "n": 6,
+            "df": 5,
+            "mean": 146.5,
+            "sd": 7.503332592921628,
+            "low": 138.62573535599776,
+            "high": 154.37426464400224
+          },
+          "margin_need": 0.24844720496894412,
+          "margin": 0.249
         }
       }
     },
@@ -573,5 +693,5 @@
     "bend": "bend 2.0.40",
     "python": "3.12.16"
   },
-  "note": "Time and wall baselines are per CPU model. EPYC 7763 stays the two-sweep confirmation from run 44210506592 (median 208, margin 0.043); later VMs of that model were not folded in, because that would widen the margin, and the top-level medians and the ratio ceiling stay tied to that run. EPYC 9V74 stays the single-run row from run 44212931647 (time median 221, margin 0.077). EPYC 9V45 (5 VMs) and Xeon 6975P-C (5 VMs) are the median of per-VM medians. Each VM median is five fresh processes. The margin is max(5 * largest within-VM CV, 2 * |min/max - 1|), rounded up to the next 0.001. ci95 on those rows is the 95% CI of the mean of the VM medians (df = VMs - 1) and is not the limit. Xeon Platinum 8573C stays the single-run row from run 44213844582. Xeon 6973P-C was seen on two VMs and has no row. An unknown model fails the job. RSS margins 0.109 and 0.003 and the endpoint-ratio ceiling 46.67056578947369 are unchanged."
+  "note": "Time and wall baselines are per CPU model. EPYC 7763 stays the two-sweep confirmation from run 44210506592 (median 208, margin 0.043); later VMs of that model were not folded in, because that would widen the margin, and the top-level medians and the ratio ceiling stay tied to that run. EPYC 9V74 stays the single-run row from run 44212931647 (time median 221, margin 0.077). EPYC 9V45 (5 VMs) and Xeon 6975P-C (5 VMs) are the median of per-VM medians. Each VM median is five fresh processes. The margin is max(5 * largest within-VM CV, 2 * |min/max - 1|), rounded up to the next 0.001. ci95 on those rows is the 95% CI of the mean of the VM medians (df = VMs - 1) and is not the limit. Xeon Platinum 8573C stays the single-run row from run 44213844582. Xeon 6973P-C is six VMs on source hash d30d939f00fc9243 (Bend 2.0.40), median of per-VM medians, same margin formula. The two VMs from runs 44590362350 and 44597186408 stay out: they are source hash f165242dcafcb14b. An unknown model fails the job. RSS margins 0.109 and 0.003 and the endpoint-ratio ceiling 46.67056578947369 are unchanged."
 }
