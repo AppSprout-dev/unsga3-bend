@@ -14,6 +14,10 @@ GitHub tree **0.1.1** was a docs/ab confidence bump only. That tag did not hub-p
 
 - Per-CPU scaling row for Xeon 6973P-C. Median of per-VM medians from six Actions VMs (source hash `d30d939f00fc9243`, Bend 2.0.40, 4 vCPU), with the published margin. Time median 143.5 ms, margin 0.249, limit 179.2315 ms. The two VMs named with that model in the 0.2.3 notes (runs 44590362350 and 44597186408) stay out: they were source hash `f165242dcafcb14b`. EPYC rows, RSS margins, the ratio ceiling, and `max_exponent` are unchanged. Not an IGD / HV claim. Not a hub publish.
 
+### Fixed
+
+- [docs/PROOF-SURFACE.md](docs/PROOF-SURFACE.md) drops the stale `@unsafe` caveat on the Das–Dennis length laws. The closed wall is 36 laws: `bend PROOF.bend` and `bend src/lib.bend` exit 0 with `ALL PROOFS CHECK` and 0 `@unsafe`. `nth_comp` is fuel-bounded. Those laws stay length claims. Not a hub publish.
+
 ## [0.2.3] - 2026-11-29
 
 Hub re-publish of the work already on main (#36–#49). Those changes landed before this version bump; this section is the cleanup cut. `bend src/lib.bend --publish` (Bend 2.0.40) printed the hash below. The hash changed because the import closure includes the `src` edits since v0.2.2. Not nuget.org. Not GitHub Packages. A/B stays `PymooCompatible`.
