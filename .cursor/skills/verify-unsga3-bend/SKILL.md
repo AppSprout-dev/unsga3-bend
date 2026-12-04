@@ -1,6 +1,6 @@
 ---
 name: verify-unsga3-bend
-description: Re-prove unsga3-bend (Bend 2 rewrite of U-NSGA-III) on a checkout. Covers the LAWS/PROOF wall, the Bend smoke drivers, native vs interpreter builds, the ab/ Python gates, the Layer-1 fixture vs C# Unsga3, and the ZDT1/ZDT2/DTLZ2 IGD yardstick vs docs/ORACLE-MULTISEED.md. Use it before a PR, after a Bend toolchain update, or for periodic verification upkeep.
+description: Re-prove unsga3-bend (Bend 2 rewrite of U-NSGA-III) on a checkout. Covers the LAWS/PROOF wall, the Bend smoke drivers (including custom run_with), native vs interpreter builds, the ab/ Python gates, the Layer-1 fixture vs C# Unsga3, the ZDT1/ZDT2/DTLZ2 IGD yardstick vs docs/ORACLE-MULTISEED.md, and the DTLZ2 scaling gate. Use it before a PR, after a Bend toolchain update, or for periodic verification upkeep.
 ---
 
 # Verify unsga3-bend
@@ -9,7 +9,7 @@ This is a library plus CLI drivers. Nothing runs as a server. The user surface i
 
 Feature map: [features/README.md](features/README.md). Read it before claiming any feature is verified.
 
-CI runs this skill on every PR to main and every push to main: the `verify` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) installs current Bend, runs `doctor.sh`, `gates.sh` (all gates), the Layer-1 fixture, and the seed-1 IGD yardstick with Bend, C# (Unsga3 at a pinned SHA) and pymoo, with no `--allow-skip`. Evidence is uploaded as the `verify-evidence` artifact.
+CI runs the verify half of this skill on every PR to main and every push to main: the `verify` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) installs current Bend, runs `doctor.sh`, `gates.sh` (all gates), the Layer-1 fixture, and the seed-1 IGD yardstick with Bend, C# (Unsga3 at a pinned SHA) and pymoo, with no `--allow-skip`. Evidence is uploaded as the `verify-evidence` artifact. The `scaling` job is separate and not required. It runs `bench/test_scale_gate.py` and `bench/scale_gate.py --run`. See [features/scaling-gate.md](features/scaling-gate.md).
 
 ## Launch
 
@@ -55,7 +55,7 @@ It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3/nu
    .cursor/skills/verify-unsga3-bend/scripts/gates.sh
    ```
 
-   This runs the proof wall (`scripts/check_proof_wall.py`) and its self-test, every CONTRIBUTING.md "Check the tree" command, the `ab/test_*.py` suites, `ab/check_forensic.py`, `dump_bend_front.py` (writing to `$EVIDENCE`), and the ZDT1 smoke dump twice (native and interpreter). The two dumps must be byte-identical. A final `tracked_clean` gate fails if any gate changed a tracked file. It writes one line per gate to `$EVIDENCE/gates/summary.txt` and exits 0 only when every gate passes.
+   This runs the proof wall (`scripts/check_proof_wall.py`, which itself runs `bend PROOF.bend` and `bend src/lib.bend`) and its self-test, the CONTRIBUTING.md "Check the tree" Bend drivers (`op_smoke`, `run_smoke`, `catalog_smoke`; `custom_smoke` is inside `ab/check_forensic.py`), the `ab/test_*.py` suites (catalog, dump defaults, GD+, constrained smoke and budget), `ab/check_forensic.py`, `dump_bend_front.py` (writing to `$EVIDENCE`), and the ZDT1 smoke dump twice (native and interpreter). The two dumps must be byte-identical. A final `tracked_clean` gate fails if any gate changed a tracked file. It writes one line per gate to `$EVIDENCE/gates/summary.txt` and exits 0 only when every gate passes. It does not run `bend guide`.
 
 2. Layer-1 fixture (needs dotnet and `UNSGA3_CS_ROOT`, a few seconds):
 
@@ -63,7 +63,7 @@ It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3/nu
    python3 ab/fixture_check.py --out-dir "$EVIDENCE/fixture" | tee "$EVIDENCE/fixture_check.log"
    ```
 
-   Pass is `verdict=pass ... row_set_equal=True`.
+   Pass is three indented `verdict=pass` lines (`core_2obj`, `core_3obj`, `collapsed_span_2obj`), each with `row_set_equal=True`. The default run is all three fixtures.
 
 3. IGD yardstick (15 seeds × ZDT1/ZDT2/DTLZ2 × Bend/C#/pymoo, about 11 minutes on 8 cores):
 
@@ -75,9 +75,17 @@ It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3/nu
 
    Pass is `yardstick=pass`: at least one cell compared, `drifted=0`, and `skipped=0`. Every fresh `igd=` cell and front size must match the published per-seed table to 6 decimals. Zero compared cells always fails, because a run with no oracles proves nothing. Any `skip:` row fails unless you pass `--allow-skip`, and then you report those columns as unverified. For a quick check, use `--seeds 1` and list the seeds you actually ran.
 
+4. Scaling gate (not the `verify` job). The fitter needs no Bend run. `--run` needs clang and a CPU model listed in `bench/baseline.json` for exit 0. An unlisted model exits 1. See [features/scaling-gate.md](features/scaling-gate.md).
+
+   ```bash
+   python3 bench/test_scale_gate.py
+   mkdir -p "$EVIDENCE/scaling"
+   python3 bench/scale_gate.py --run --report "$EVIDENCE/scaling/report.json"
+   ```
+
 ## Evidence
 
-- Everything goes under `$EVIDENCE`, outside the worktree: `gates/*.log`, `gates/summary.txt`, `gates/env.txt` (HEAD, bend, clang), `fixture/`, and `multiseed/summary.jsonl` plus the CSV fronts.
+- Everything goes under `$EVIDENCE`, outside the worktree: `gates/*.log`, `gates/summary.txt`, `gates/env.txt` (HEAD, bend, clang), `fixture/`, `multiseed/summary.jsonl` plus the CSV fronts, and `scaling/report.json` when you run the scaling gate.
 - A proof states the main SHA, the date, `bend version`, the clang used (system or the zig shim), and every command run.
 - Drive the real user path: `bend <file>`, `bend -o` plus the binary, and the `ab/` scripts. Don't call internals.
 - A `skip:` line is a missing oracle, not a pass. Report it as unverified. Never invent IGD, HV, or Wilcoxon numbers.
@@ -108,8 +116,8 @@ All paths are relative to `.cursor/skills/verify-unsga3-bend/`. Run them from an
 
 ## Gotchas
 
-- `bend PROOF.bend` **exits 1 with `SOME PROOFS FAIL` even when the wall is closed**. The accepted `@unsafe` Das–Dennis defs taint 14 names (11 for `bend src/lib.bend`). That's the documented state (CONTRIBUTING.md "Proof wall"), and it's the same on Bend 2.0.34 and 2.0.39. Use `check_proof_wall.py`, which compares the exact tainted set with no TODOs and parses Bend's output strictly. The only lines allowed are `SOME PROOFS FAIL`, the `Error: <N> defs rely on unsafe or foreign code:` header (N must equal the names listed), and the names. Anything else fails, including a type error's `Error:` / `- expected :` block. A new or vanished name is a finding. If you change the parser, rerun `--self-test`.
-- `bend LAWS.bend --check-only` reports 31 TODOs, one per law. Laws are open claims and `PROOF.bend` closes them. `bend challenges/NicheCountSum.challenge.bend` must report exactly `1 TODO found`. Filling that hole would be a second proof, so don't.
+- A closed wall **exits 0** with `ALL PROOFS CHECK` and **0 `@unsafe`** names, on both `bend PROOF.bend` and `bend src/lib.bend` (CONTRIBUTING.md "Proof wall"). `nth_comp` is fuel-bounded, not an unsafe block. Use `check_proof_wall.py`. It requires that empty set, 0 `?TODO`, and a strict parse: a taint header, a TODO report, or a type error's `Error:` / `- expected :` block fails the wall. The checker still accepts the older taint layouts (one name per line, or a comma-separated `defs that depend on @unsafe:` line) so a regression that brings taint back is visible. Any non-empty set is a finding. If you change the parser, rerun `--self-test`.
+- `bend LAWS.bend --check-only` reports one TODO per law (36 on this tree) and exits 1. Laws are open claims and `PROOF.bend` closes them. `bend challenges/NicheCountSum.challenge.bend` must report exactly `1 TODO found`. Filling that hole would be a second proof, so don't.
 - `ab/dump_bend_run.py --native` silently falls back to the interpreter when `bend -o` fails (for example, no clang). Look for `native: compile_s=` or `native: cache hit` on stderr. `gates.sh` checks this.
-- The published tables (2026-09-21, Bend 2.0.22, clang 18, C# `6dd91b5`) still reproduce exactly on later Bend and the zig clang. If a cell drifts, rerun that one seed first. Then report whether the Bend, C#, or pymoo column moved before calling it a product bug.
+- The published tables are the 2026-11-26 host in docs/ORACLE-MULTISEED.md: Bend 2.0.40, clang 18.1.3, C# `b350a88`, pymoo 0.6.2. If a cell drifts, rerun that one seed first. Then report whether the Bend, C#, or pymoo column moved before calling it a product bug. C# moves with `UNSGA3_CS_ROOT`. The pymoo column also moves when numpy changes the stream behind `minimize(..., seed=)`, at the same pymoo version. A pymoo-only drift is an oracle move. Do not edit the published table to absorb it.
 - ZDT2's A/B default is gens=250. gens=100 is early stress and collapses on both stacks (docs/ZDT2_COLLAPSE.md). That's not a regression.

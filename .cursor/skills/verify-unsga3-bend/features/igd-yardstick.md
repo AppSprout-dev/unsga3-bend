@@ -22,7 +22,7 @@ Preconditions: doctor passes and pymoo is importable. dotnet and `UNSGA3_CS_ROOT
 
 ## Gotchas
 
-- The published tables come from Bend 2.0.22, clang 18, and C# `6dd91b5`. Later Bend and the zig clang still reproduce them exactly. When a cell drifts, find out which column moved before blaming Bend: C# moves with `UNSGA3_CS_ROOT`, and pymoo moves with its version.
+- The published tables are the 2026-11-26 host in docs/ORACLE-MULTISEED.md: Bend 2.0.40, clang 18.1.3, C# `b350a88`, pymoo 0.6.2. `compare_yardstick.py` checks a fresh summary against those cells. When a cell drifts, find out which column moved before blaming Bend. C# moves with `UNSGA3_CS_ROOT`. The pymoo column is its own NSGA-III run (`minimize(..., seed=)`). The same pymoo version can still move when numpy changes the stream behind that seed. A pymoo-only drift, with Bend and C# still on the published cells, is an oracle move. Do not edit the published table to absorb it.
 - With pymoo missing, even the Bend column skips, because IGD needs pymoo. A run with no oracles compares 0 cells and must fail, never pass.
 - `summary.jsonl` is written only when the run ends. Partial progress is in the log as JSON lines.
 - Scoring a DTLZ2 front against pymoo's default ~136-point PF is a yardstick mismatch. Use `--partitions 12` (Das–Dennis, 91 points).

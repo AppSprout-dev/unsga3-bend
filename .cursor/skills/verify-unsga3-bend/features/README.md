@@ -29,8 +29,9 @@ Each feature file opens with an H1 and one paragraph. Then come four H2s in this
 
 ## Features
 
-- [Proof wall](./proof-wall.md): LAWS.bend / PROOF.bend closure, the documented @unsafe taint, and the challenge fixture.
-- [Run smoke and native build](./run-smoke.md): `Unsga3Algorithm.Run` drivers, interpreter vs `bend -o` parity, operator and forensic locks.
-- [Problem catalog and constraints](./catalog-constrained.md): ZDT/DTLZ/single-objective catalog and the OSY / TNK / C1-DTLZ1 constrained path.
-- [Layer-1 fixture vs C#](./layer1-fixture.md): deterministic `Survival.select` row-set equality with C# `Select(rng: null)`.
+- [Proof wall](./proof-wall.md): LAWS.bend / PROOF.bend closure (exit 0, 0 `?TODO`, 0 `@unsafe`) and the challenge fixture.
+- [Run smoke and native build](./run-smoke.md): `Unsga3Algorithm.Run` drivers, interpreter vs `bend -o` parity, custom `run_with`, operator and forensic locks.
+- [Problem catalog and constraints](./catalog-constrained.md): catalog smoke (ZDT3/4/6, DTLZ1/3/4/7, Sphere/Ackley/Rosenbrock), OSY / TNK / C1-DTLZ1, and the GD+ hand cases.
+- [Layer-1 fixture vs C#](./layer1-fixture.md): deterministic `Survival.select` row-set equality with C# `Select(rng: null)` on the three checked-in fixtures.
 - [IGD yardstick](./igd-yardstick.md): 15-seed ZDT1/ZDT2/DTLZ2 IGD for Bend, C#, and pymoo, checked against docs/ORACLE-MULTISEED.md.
+- [Scaling gate](./scaling-gate.md): DTLZ2 time and RSS gate plus its negative controls. Not the required `verify` job.
