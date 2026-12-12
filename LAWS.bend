@@ -205,3 +205,28 @@ law next_except_distinct:
   for +m: Nat
   for +exclude: Nat
   {Nat.is_eq(Rng.last_nat(Rng.next_except(s, 1n+1n+m, exclude)), exclude) == False{} : Bool}
+
+# LAW: nth_comp(m, p, k) produces exactly m components (including fuel exhaustion)
+law das_dennis_comp_len:
+  for +m: Nat
+  for +p: Nat
+  for +k: Nat
+  {Util.list_len(Nat, Refs.nth_comp(m, p, k)) == m : Nat}
+
+# LAW: for positive objective count 1+m, nth_comp sums to p (simplex partition invariant)
+law das_dennis_comp_sum:
+  for +m: Nat
+  for +p: Nat
+  for +k: Nat
+  {Util.nats_sum(Refs.nth_comp(1n+m, p, k)) == p : Nat}
+
+# LAW: constrained survival feas/infeas split preserves total population count
+law split_partition_count:
+  for +pop: List<&2, Ind.Individual>
+  {Nat.add(Util.list_len(Ind.Individual, Surv.split_feas(Surv.split.go(pop, 0n))), Util.list_len(Surv.CvRow, Surv.split_rows(Surv.split.go(pop, 0n)))) == Util.list_len(Ind.Individual, pop) : Nat}
+
+# LAW: Pareto dominance verdict is antisymmetric (a dominates b iff b is dominated by a)
+law verdict_antisym:
+  for ab: Bool
+  for bb: Bool
+  {Nat.is_eq(NDS.verdict(ab, bb), 1n) == Nat.is_eq(NDS.verdict(bb, ab), 2n) : Bool}

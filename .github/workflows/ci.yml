@@ -17,7 +17,7 @@ concurrency:
 env:
   # C# Unsga3 reference for the Layer-1 fixture and the C# IGD column.
   # Bump deliberately; the published tables still reproduce on this SHA.
-  UNSGA3_CS_SHA: c697cf5a3474c9227b3748e14f36609293911041
+  UNSGA3_CS_SHA: 383392d18d19e70d94eefd887abb104217595782
   BEND_NO_TELEMETRY: "1"
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"

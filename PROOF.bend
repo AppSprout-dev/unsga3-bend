@@ -1620,3 +1620,191 @@ def Laws.next_except_distinct(s, m, exclude):
     bump_neq(v, exclude)
   )
 
+# --- das_dennis_comp_len & das_dennis_comp_sum ----------------------------
+
+def target_comp_len(ready: Bool, m: Nat) -> Nat:
+  match ready:
+    case False{}:
+      m
+    case True{}:
+      1n+m
+
+def fallback_len(m: Nat, +p: Nat) -> {Util.list_len(Nat, Refs.nth_comp.fallback(m, p)) == m : Nat}:
+  match m:
+    case 0n:
+      {==}
+    case 1n:
+      {==}
+    case 1n+1n++q:
+      %fallback_len(1n+q, p) : {1n+Util.list_len(Nat, Refs.nth_comp.fallback(1n+q, p)) == 1n+_ : Nat}
+      {==}
+
+def nth_comp_go_len(
+  fuel: Nat,
+  ready: Bool,
+  take: Bool,
+  +m: Nat,
+  +k: Nat,
+  +i: Nat,
+  +rem: Nat,
+  c: Nat
+) -> {Util.list_len(Nat, Refs.nth_comp.go(fuel, ready, take, m, k, i, rem, c)) == target_comp_len(ready, m) : Nat}:
+  match fuel ready take:
+    case 0n False{} t:
+      fallback_len(m, Nat.add(i, rem))
+    case 0n True{} t:
+      fallback_len(1n+m, Nat.add(i, rem))
+    case 1n++f True{} True{}:
+      %nth_comp_go_len(f, False{}, False{}, m, k, 0n, rem, 0n) : {1n+Util.list_len(Nat, Refs.nth_comp.go(f, False{}, False{}, m, k, 0n, rem, 0n)) == 1n+_ : Nat}
+      {==}
+    case 1n++f True{} False{}:
+      match rem:
+        case 0n:
+          %nth_comp_go_len(f, False{}, False{}, m, 0n, 0n, 0n, 0n) : {1n+Util.list_len(Nat, Refs.nth_comp.go(f, False{}, False{}, m, 0n, 0n, 0n, 0n)) == 1n+_ : Nat}
+          {==}
+        case 1n++r2:
+          nth_comp_go_len(f, False{}, False{}, 1n+m, Nat.sub(k, c), 1n+i, r2, 0n)
+    case 1n++f False{} t:
+      match m:
+        case 0n:
+          {==}
+        case 1n:
+          {==}
+        case 1n+1n++q:
+          match rem:
+            case 0n:
+              nth_comp_go_len(f, True{}, True{}, 1n+q, k, i, 0n, Refs.count(1n+q, 0n))
+            case 1n++r2:
+              +c2 = Refs.count(1n+q, 1n+r2)
+              nth_comp_go_len(f, True{}, Nat.is_lt(k, c2), 1n+q, k, i, 1n+r2, c2)
+
+def Laws.das_dennis_comp_len(m, p, k):
+  nth_comp_go_len(Nat.mul(2n, Nat.mul(Nat.add(p, 1n), Nat.add(m, 1n))), False{}, False{}, m, k, 0n, p, 0n)
+
+def fallback_sum(m: Nat, +s: Nat) -> {Util.nats_sum(Refs.nth_comp.fallback(1n+m, s)) == s : Nat}:
+  match m:
+    case 0n:
+      add_zero_r(s)
+    case 1n++q:
+      fallback_sum(q, s)
+
+def nth_comp_go_sum(
+  fuel: Nat,
+  ready: Bool,
+  take: Bool,
+  +m_sub1: Nat,
+  +k: Nat,
+  +i: Nat,
+  +rem: Nat,
+  c: Nat
+) -> {Util.nats_sum(Refs.nth_comp.go(fuel, ready, take, 1n+m_sub1, k, i, rem, c)) == Nat.add(i, rem) : Nat}:
+  match fuel ready take:
+    case 0n False{} t:
+      fallback_sum(m_sub1, Nat.add(i, rem))
+    case 0n True{} t:
+      fallback_sum(1n+m_sub1, Nat.add(i, rem))
+    case 1n++f True{} True{}:
+      add_both(
+        i,
+        Util.nats_sum(Refs.nth_comp.go(f, False{}, False{}, 1n+m_sub1, k, 0n, rem, 0n)),
+        i,
+        rem,
+        {==},
+        nth_comp_go_sum(f, False{}, False{}, m_sub1, k, 0n, rem, 0n)
+      )
+    case 1n++f True{} False{}:
+      match rem:
+        case 0n:
+          add_both(
+            i,
+            Util.nats_sum(Refs.nth_comp.go(f, False{}, False{}, 1n+m_sub1, 0n, 0n, 0n, 0n)),
+            i,
+            0n,
+            {==},
+            nth_comp_go_sum(f, False{}, False{}, m_sub1, 0n, 0n, 0n, 0n)
+          )
+        case 1n++r2:
+          Equal.trans(
+            Nat,
+            Util.nats_sum(Refs.nth_comp.go(f, False{}, False{}, 1n+1n+m_sub1, Nat.sub(k, c), 1n+i, r2, 0n)),
+            1n+Nat.add(i, r2),
+            Nat.add(i, 1n+r2),
+            nth_comp_go_sum(f, False{}, False{}, 1n+m_sub1, Nat.sub(k, c), 1n+i, r2, 0n),
+            Equal.sym(Nat, Nat.add(i, 1n+r2), 1n+Nat.add(i, r2), add_succ_r(i, r2))
+          )
+    case 1n++f False{} t:
+      match m_sub1:
+        case 0n:
+          add_zero_r(Nat.add(i, rem))
+        case 1n++q:
+          match rem:
+            case 0n:
+              nth_comp_go_sum(f, True{}, True{}, q, k, i, 0n, Refs.count(1n+q, 0n))
+            case 1n++r2:
+              +c2 = Refs.count(1n+q, 1n+r2)
+              nth_comp_go_sum(f, True{}, Nat.is_lt(k, c2), q, k, i, 1n+r2, c2)
+
+def Laws.das_dennis_comp_sum(m, p, k):
+  nth_comp_go_sum(Nat.mul(2n, Nat.mul(Nat.add(p, 1n), Nat.add(1n+m, 1n))), False{}, False{}, m, k, 0n, p, 0n)
+
+# --- split_partition_count & verdict_antisym -----------------------------
+
+def split_on_count.go(
+  +h: Ind.Individual,
+  +feas: List<&2, Ind.Individual>,
+  +rows: List<&2, Surv.CvRow>,
+  +i: Nat,
+  is_feas: Bool,
+  +n: Nat,
+  e: {Nat.add(Util.list_len(Ind.Individual, feas), Util.list_len(Surv.CvRow, rows)) == n : Nat}
+) -> {Nat.add(Util.list_len(Ind.Individual, Surv.split_feas(Surv.split_on(h, Surv.Split{feas, rows}, i, is_feas))), Util.list_len(Surv.CvRow, Surv.split_rows(Surv.split_on(h, Surv.Split{feas, rows}, i, is_feas)))) == 1n+n : Nat}:
+  match is_feas:
+    case True{}:
+      %e : {1n+Nat.add(Util.list_len(Ind.Individual, feas), Util.list_len(Surv.CvRow, rows)) == 1n+_ : Nat}
+      {==}
+    case False{}:
+      Equal.trans(
+        Nat,
+        Nat.add(Util.list_len(Ind.Individual, feas), 1n+Util.list_len(Surv.CvRow, rows)),
+        1n+Nat.add(Util.list_len(Ind.Individual, feas), Util.list_len(Surv.CvRow, rows)),
+        1n+n,
+        add_succ_r(Util.list_len(Ind.Individual, feas), Util.list_len(Surv.CvRow, rows)),
+        succ_eq(Nat.add(Util.list_len(Ind.Individual, feas), Util.list_len(Surv.CvRow, rows)), n, e)
+      )
+
+def split_on_count(
+  +h: Ind.Individual,
+  sp: Surv.Split,
+  +i: Nat,
+  is_feas: Bool,
+  +n: Nat,
+  e: {Nat.add(Util.list_len(Ind.Individual, Surv.split_feas(sp)), Util.list_len(Surv.CvRow, Surv.split_rows(sp))) == n : Nat}
+) -> {Nat.add(Util.list_len(Ind.Individual, Surv.split_feas(Surv.split_on(h, sp, i, is_feas))), Util.list_len(Surv.CvRow, Surv.split_rows(Surv.split_on(h, sp, i, is_feas)))) == 1n+n : Nat}:
+  match sp:
+    case Surv.Split{+feas, +rows}:
+      split_on_count.go(h, feas, rows, i, is_feas, n, e)
+
+def split_go_count(
+  pop: List<&2, Ind.Individual>,
+  +i: Nat
+) -> {Nat.add(Util.list_len(Ind.Individual, Surv.split_feas(Surv.split.go(pop, i))), Util.list_len(Surv.CvRow, Surv.split_rows(Surv.split.go(pop, i)))) == Util.list_len(Ind.Individual, pop) : Nat}:
+  match pop:
+    case Nil{}:
+      {==}
+    case +h <> +t:
+      split_on_count(h, Surv.split.go(t, 1n+i), i, Ind.feasible(h), Util.list_len(Ind.Individual, t), split_go_count(t, 1n+i))
+
+def Laws.split_partition_count(pop):
+  split_go_count(pop, 0n)
+
+def Laws.verdict_antisym(ab, bb):
+  match ab bb:
+    case True{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case False{} False{}:
+      {==}
+

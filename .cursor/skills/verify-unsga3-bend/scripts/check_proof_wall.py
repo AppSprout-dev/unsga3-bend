@@ -124,18 +124,38 @@ def check(root: Path, evidence: Path | None = None) -> tuple[str, list[str]]:
     if "?TODO" in proof_src:
         problems.append(f"PROOF.bend contains {proof_src.count('?TODO')} ?TODO")
 
+    challenge_files = sorted((root / "challenges").glob("*.challenge.bend"))
+    if not challenge_files:
+        problems.append("no challenge files found under challenges/*.challenge.bend")
+
     runs = {}
-    for key, args in {
+    base_targets = {
         "proof": ("PROOF.bend",),
         "lib": ("src/lib.bend",),
         "laws": ("LAWS.bend", "--check-only"),
-        "challenge": ("challenges/NicheCountSum.challenge.bend",),
-    }.items():
+    }
+    for key, args in base_targets.items():
         runs[key] = bend(root, *args)
         if evidence:
             evidence.mkdir(parents=True, exist_ok=True)
             rc, out = runs[key]
             (evidence / f"proofwall_{key}.log").write_text(f"$ bend {' '.join(args)}\nrc={rc}\n{out}")
+
+    challenge_todos: list[int] = []
+    for cf in challenge_files:
+        rel = str(cf.relative_to(root))
+        rc, out = bend(root, rel)
+        if evidence:
+            evidence.mkdir(parents=True, exist_ok=True)
+            stem = cf.stem.replace(".", "_")
+            (evidence / f"proofwall_challenge_{stem}.log").write_text(f"$ bend {rel}\nrc={rc}\n{out}")
+        tc = todo_count(out)
+        challenge_todos.append(tc)
+        if tc != 1:
+            problems.append(f"{rel}: expected '1 TODO found', got: {out.strip()[:200]}")
+        other = todo_only_unexpected(out)
+        if other:
+            problems.append(f"{rel}: unexpected output: {other[:5]}")
 
     for key, expected in (("proof", EXPECTED_PROOF_UNSAFE), ("lib", EXPECTED_LIB_UNSAFE)):
         rc, out = runs[key]
@@ -153,16 +173,13 @@ def check(root: Path, evidence: Path | None = None) -> tuple[str, list[str]]:
     n_laws = todo_count(runs["laws"][1])
     if n_laws != len(laws):
         problems.append(f"LAWS.bend --check-only: {n_laws} TODOs, expected {len(laws)} (one per law)")
-    if todo_count(runs["challenge"][1]) != 1:
-        problems.append(f"challenge: expected '1 TODO found', got: {runs['challenge'][1].strip()[:200]}")
-    for key in ("laws", "challenge"):
-        other = todo_only_unexpected(runs[key][1])
-        if other:
-            problems.append(f"{key}: unexpected output: {other[:5]}")
+    other_laws = todo_only_unexpected(runs["laws"][1])
+    if other_laws:
+        problems.append(f"laws: unexpected output: {other_laws[:5]}")
 
     summary = (f"laws={len(laws)} proofs={len(proofs)} proof_todo={proof_src.count('?TODO')} "
                f"proof_unsafe={len(unsafe_set(runs['proof'][1]))} lib_unsafe={len(unsafe_set(runs['lib'][1]))} "
-               f"laws_open={n_laws} challenge_todo={todo_count(runs['challenge'][1])}")
+               f"laws_open={n_laws} challenges={len(challenge_files)} challenge_todo={sum(challenge_todos)}")
     return summary, problems
 
 
