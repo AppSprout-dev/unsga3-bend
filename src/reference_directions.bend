@@ -74,32 +74,40 @@ def nth_comp.go(
   ready: Bool,
   take: Bool,
   +m: Nat,
-  +p: Nat,
   +k: Nat,
   +i: Nat,
-  left: Nat,
+  +rem: Nat,
   c: Nat
 ) -> List<&2, Nat>:
   match fuel ready take:
-    case 0n r t:
-      nth_comp.fallback(m, p)
+    case 0n False{} t:
+      nth_comp.fallback(m, Nat.add(i, rem))
+    case 0n True{} t:
+      nth_comp.fallback(1n+m, Nat.add(i, rem))
     case 1n+f True{} True{}:
-      i <> nth_comp.go(f, False{}, False{}, m, left, k, 0n, 0n, 0n)
+      i <> nth_comp.go(f, False{}, False{}, m, k, 0n, rem, 0n)
     case 1n+f True{} False{}:
-      nth_comp.go(f, False{}, False{}, 1n+m, p, Nat.sub(k, c), 1n+i, 0n, 0n)
+      match rem:
+        case 0n:
+          i <> nth_comp.go(f, False{}, False{}, m, 0n, 0n, 0n, 0n)
+        case 1n++r2:
+          nth_comp.go(f, False{}, False{}, 1n+m, Nat.sub(k, c), 1n+i, r2, 0n)
     case 1n+f False{} t:
       match m:
         case 0n:
           Nil{}
         case 1n:
-          [p]
-        case 1n+rd:
-          +left2 = Nat.sub(p, i)
-          +c2 = count(rd, left2)
-          nth_comp.go(f, True{}, Nat.is_lt(k, c2), rd, p, k, i, left2, c2)
+          [Nat.add(i, rem)]
+        case 1n+1n++q:
+          match rem:
+            case 0n:
+              nth_comp.go(f, True{}, True{}, 1n+q, k, i, 0n, count(1n+q, 0n))
+            case 1n++r2:
+              +c2 = count(1n+q, 1n+r2)
+              nth_comp.go(f, True{}, Nat.is_lt(k, c2), 1n+q, k, i, 1n+r2, c2)
 
 def nth_comp(+m: Nat, +p: Nat, +k: Nat) -> List<&2, Nat>:
-  nth_comp.go(Nat.mul(2n, Nat.mul(Nat.add(p, 1n), Nat.add(m, 1n))), False{}, False{}, m, p, k, 0n, 0n, 0n)
+  nth_comp.go(Nat.mul(2n, Nat.mul(Nat.add(p, 1n), Nat.add(m, 1n))), False{}, False{}, m, k, 0n, p, 0n)
 
 def nth_row(+ctx: DasCtx, +k: Nat) -> List<&2, Nat>:
   match ctx:

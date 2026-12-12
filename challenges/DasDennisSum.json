@@ -1,0 +1,12 @@
+{
+  "challenge_module": "challenges.DasDennisSum",
+  "statement_file": "challenges/DasDennisSum.challenge.bend",
+  "solution_module": "PROOF",
+  "solution_file": "PROOF.bend",
+  "theorem_names": ["Laws.das_dennis_comp_sum"],
+  "definition_names": [],
+  "gate": "bend PROOF.bend",
+  "proof_surface": "Bend PROOF",
+  "scope_doc": "challenges/DasDennisSum.SCOPE.md",
+  "notes": "Nat composition sum conservation only. Every Refs.nth_comp(1+m, p, k) list sums to p (closed on the total fuel-bounded recursion with 0 @unsafe). Not F32 division rounding or IGD."
+}

@@ -1163,6 +1163,16 @@ type Split is Data:
     rows: List<&2, CvRow>
   }
 
+def split_feas(sp: Split) -> List<&2, Ind.Individual>:
+  match sp:
+    case Split{feas, rows}:
+      feas
+
+def split_rows(sp: Split) -> List<&2, CvRow>:
+  match sp:
+    case Split{feas, rows}:
+      rows
+
 def split_add.feas(+h: Ind.Individual, sp: Split) -> Split:
   match sp:
     case Split{feas, rows}:
