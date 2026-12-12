@@ -99,6 +99,18 @@ CASES: list[tuple[Path, list[str]]] = [
             "ok custom_run_with_feas_front",
         ],
     ),
+    (
+        ROOT / "src" / "big_n_smoke.bend",
+        [
+            "ok big_n_pad_pow2",
+            "ok big_n_gate_small_off",
+            "ok big_n_gate_large_on",
+            "ok big_n_gate_overflow_safe",
+            "ok big_n_gate_modes",
+            "ok big_n_auto_matches_default",
+            "ok big_n_force_gpu_matches_default",
+        ],
+    ),
 ]
 
 

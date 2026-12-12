@@ -55,6 +55,7 @@ Shipped in the **0.2.3** hub package (the `src/lib.bend` import closure, includi
 
 - **Core** — non-dominated sort, NSGA-III normalization, Das–Dennis directions, niching / association, survival
 - **Variation + Run** — decision variables, SBX (η=30, p=1.0), polynomial mutation (η=20, p=1/n), ZDT1 / ZDT2 / DTLZ2 (3-obj), `PymooCompatible` tournament, `Unsga3Algorithm.Run`, and custom-evaluator `run_with` / `run_seeded_with`
+- **Opt-in Big-N Metal gate (`0.3` scaffolding)** — [`src/big_n.bend`](src/big_n.bend) adds `BigNMode` (`Auto{}`, `ForceCpu{}`, `ForceGpu{}`), `pad_pow2`, overflow-safe `use_gpu_associate`, `run_big_n`, and `run_big_n_with` keeping NDS and last-front niching on CPU while routing uniform F32 association through `!` only past `pad_pow2(N)*R*M*(3+inflate) >= 3e8`. Default `Lib.run` / `Algo.run` stays 100% CPU with zero `!`. Apple M4 host verification: `experiments/metal-kernels/verify_big_n_m4.sh`
 - **Catalog** — ZDT3 / ZDT4 / ZDT6, DTLZ1 / DTLZ3 / DTLZ4 / DTLZ7, Sphere / Ackley / Rosenbrock. In this hub hash, including the DTLZ3 axis clamp. Dumpable. Measured IGD: [docs/ORACLE-CATALOG.md](docs/ORACLE-CATALOG.md)
 - **Constrained demos** — OSY, TNK, C1-DTLZ1 in this hub hash. Feasible-only survival and hyperplane. Smoke binary: `bend src/constrained_smoke.bend -o`. Cells: [docs/CONSTRAINED-SURFACES.md](docs/CONSTRAINED-SURFACES.md)
 - **Constraints + offspring** — Deb constraint-domination (`cv` on `Individual`), CV-first tournaments, survivor-set duplicate keys, odd-N SBX (parent `N-1` with parent `0`), cycling duplicate-retry pair cursor (`next_pair`). A/B stays `PymooCompatible`
@@ -74,6 +75,7 @@ Measured native phase tables (not IGD): [docs/PERF_NOTES.md](docs/PERF_NOTES.md)
 | `problems` | `Zdt1` / `Zdt2` / `Zdt3` / `Zdt4` / `Zdt6`, `Dtlz1` / `Dtlz2` / `Dtlz3` / `Dtlz4` / `Dtlz7`, `Sphere` / `Ackley` / `Rosenbrock`, `Osy` / `Tnk` / `C1Dtlz1`, plus `evaluate_all_with` |
 | `tournament` | `TournamentSelection` / `TournamentMode` |
 | `algorithm` | `Unsga3Algorithm.Run` + `run_with` / `run_seeded_with` |
+| `big_n` | Opt-in 0.3 Big-N Metal association gate (`BigNMode`, `run_big_n`, `run_big_n_with`) |
 
 ## How A/B works
 
@@ -114,6 +116,7 @@ bend src/ab_select.bend    # v0 selection smoke (prints CSV front)
 bend src/op_smoke.bend     # SBX + poly mutation on a 2-var box, seed 42
 bend src/run_smoke.bend    # short fixed-seed ZDT1 Run; prints ND front CSV
 bend src/custom_smoke.bend # custom evaluator via Lib.run_with
+bend src/big_n_smoke.bend  # opt-in 0.3 Big-N gate & parity smoke
 bend PROOF.bend            # gate: all LAWS.bend claims closed (exit 0, 0 ?TODO, 0 @unsafe)
 mkdir -p ab/out
 bend src/run_smoke.bend -o ab/out/run_smoke   # clang 14+

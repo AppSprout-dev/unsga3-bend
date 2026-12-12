@@ -15,6 +15,7 @@ import ./polynomial_mutation.bend as Poly
 import ./problems.bend as Problems
 import ./tournament.bend as Tournament
 import ./algorithm.bend as Algorithm
+import ./big_n.bend as BigN
 
 def core_modules_loaded() -> Bool:
   True{}
@@ -98,6 +99,31 @@ def run_with(~eval: @+x:List<&2, F32> -> Problems.Scored, +b: Bounds.Box, +cfg: 
 
 def run_seeded_with(~eval: @+x:List<&2, F32> -> Problems.Scored, +b: Bounds.Box, +cfg: Algorithm.Config, +seed_x: List<&2, F32>) -> List<&2, Individual.Individual>:
   Algorithm.run_seeded_with(~eval, b, cfg, seed_x)
+
+# Opt-in 0.3 Big-N Metal facade (default `run` stays 100% CPU, zero `!`).
+def big_n_auto() -> BigN.BigNMode:
+  BigN.auto()
+
+def big_n_force_cpu() -> BigN.BigNMode:
+  BigN.force_cpu()
+
+def big_n_force_gpu() -> BigN.BigNMode:
+  BigN.force_gpu()
+
+def pad_pow2(+n: Nat) -> Nat:
+  BigN.pad_pow2(n)
+
+def use_gpu_associate(+mode: BigN.BigNMode, +n_pop: Nat, +n_dirs: Nat, +n_obj: Nat, +inflate: Nat) -> Bool:
+  BigN.use_gpu_associate(mode, n_pop, n_dirs, n_obj, inflate)
+
+def associate_big_n(+mode: BigN.BigNMode, +pop: List<&2, Individual.Individual>, +F: List<&2, List<&2, F32>>, +dirs: List<&2, List<&2, F32>>, +inflate: Nat) -> List<&2, Survival.Assignment>:
+  BigN.associate_big_n(mode, pop, F, dirs, inflate)
+
+def run_big_n(+mode: BigN.BigNMode, +prob: Problems.Problem, +cfg: Algorithm.Config) -> List<&2, Individual.Individual>:
+  BigN.run_big_n(mode, prob, cfg)
+
+def run_big_n_with(~eval: @+x:List<&2, F32> -> Problems.Scored, +mode: BigN.BigNMode, +b: Bounds.Box, +cfg: Algorithm.Config) -> List<&2, Individual.Individual>:
+  BigN.run_big_n_with(~eval, mode, b, cfg)
 
 def nd_front(+pop: List<&2, Individual.Individual>) -> List<&2, Individual.Individual>:
   Algorithm.nd_front(pop)
