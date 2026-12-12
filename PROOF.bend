@@ -961,6 +961,25 @@ def Laws.das_dennis_len(m, p):
         case 1n+q:
           das_ge2_len(1n+q, p)
 
+def assoc_pick_len(
+  +pop: List<&2, Ind.Individual>,
+  +F: List<&2, List<&2, F32>>,
+  +dirs: List<&2, List<&2, F32>>,
+  +m: Nat,
+  ok: Bool
+) -> {Util.list_len(Surv.Assignment, Surv.associate_raw.pick(pop, F, dirs, m, ok)) == Util.list_len(Ind.Individual, pop) : Nat}:
+  match ok:
+    case True{}:
+      +n = Util.list_len(Ind.Individual, pop)
+      take_pad_len(
+        Surv.Assignment,
+        Surv.MkAssignment{0n, 0.0, 0n},
+        Surv.map_arr.go(dirs, m, Util.list_len(List<&2, F32>, dirs), 32n, n, Surv.arr_pack_dirs(dirs), pop, F, Nat.is_gt(n, 32n)),
+        n
+      )
+    case False{}:
+      assoc_raw_len(dirs, Util.list_len(Ind.Individual, pop), pop, F)
+
 def Laws.associate_empty():
   {==}
 
@@ -970,7 +989,8 @@ def Laws.associate_len(pop, F, dirs):
       {==}
     case +h <> +t:
       +pop2 = {h <> t : List<&2, Ind.Individual>}
-      +raw = Surv.associate_raw.go(dirs, Util.list_len(Ind.Individual, pop2), pop2, F)
+      +m = Surv.dirs_uniform(dirs)
+      +raw = Surv.associate_raw.pick(pop2, F, dirs, m, Nat.is_gt(m, 0n))
       +counts = Surv.count_asg(raw, Util.zeros_nat(Util.list_len(List<&2, F32>, dirs)))
       Equal.trans(
         Nat,
@@ -978,7 +998,7 @@ def Laws.associate_len(pop, F, dirs):
         Util.list_len(Surv.Assignment, raw),
         Util.list_len(Ind.Individual, pop2),
         map_halves_len(~Surv.Assignment, ~Surv.Assignment, ~List<&2, Nat>, ~Surv.with_counts.one, counts, Util.list_len(Surv.Assignment, raw), raw),
-        assoc_raw_len(dirs, Util.list_len(Ind.Individual, pop2), pop2, F)
+        assoc_pick_len(pop2, F, dirs, m, Nat.is_gt(m, 0n))
       )
 
 def Laws.select_empty():

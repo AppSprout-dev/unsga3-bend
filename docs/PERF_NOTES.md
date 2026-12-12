@@ -1131,3 +1131,36 @@ Product `src/` is unchanged, so the ZDT/DTLZ IGD yardstick is unchanged by const
 ### CUDA
 
 `experiments/metal-kernels/associate.cu` is the same algorithm. `nvcc` is not on the box; a CUDA toolkit is not a cheap install (multi-GB), so the file was not compile-checked. No CUDA timings are claimed.
+
+## Product Array<F32> tail-loop associate integration (Bend 2.0.41, 2026-12-12)
+
+Integrated the `@unsafe`-free `Array<F32>` tail-loop association kernel directly into [`src/survival.bend`](../src/survival.bend) while keeping seed=1 fronts byte-identical and `PROOF.bend` closed (`0 ?TODO`, `0 @unsafe`, `Laws.associate_len` proven).
+
+### What changed
+
+- When `dirs` is non-empty and uniform dimension `m > 0` (`dirs_uniform`), `associate_raw` packs `dirs` once per call into a flat `Array<F32>` (`arr_pack_dirs`) and evaluates `arr_sqnorm_tail`, `arr_dot_tail`, and `arr_resid_tail` inside `nearest_arr_asg` (reversing each objective point once via `List.reverse` so right-nested `x0*y0 + (x1*y1 + ... + 0.0)` F32 parenthesization matches `Util.vec_dot` / `resid_sq` bit-for-bit).
+- `map_arr.go` splits at chunk threshold `32n` with `Array.clone` (and zero-taint `arr_consume` at `seq_pop_arr` `Nil{}` leaves via tuple-free `seq_pop_arr` + `Util.list_take_pad`).
+- The `associate` bucket in `ab/profile_bend_run.py` measures total `Surv.associate = associate_raw + count_asg + with_counts`.
+
+### Measured warm-native Bend 2.0.41 timings (Linux devbox, seed=1)
+
+Parent baseline commit `de64ff3` vs candidate on unloaded warm binaries (`--threads 1` and default threads):
+
+| Workload | Threads | Before `associate` | After `associate` | Before `run_s` (profile) | After `run_s` (profile) | Uninstrumented `oracle` `run_s` (before -> after) |
+|---|---|---:|---:|---:|---:|---:|
+| ZDT1 (`p=12, pop=52, gens=100`) | `--threads 1` | 94 ms (14%) | 92 ms (13%) | 0.674 s | 0.678 s | 0.565 s -> 0.568 s |
+| ZDT1 (`p=12, pop=52, gens=100`) | default | 122 ms (18%) | 93 ms (13%) | 0.662 s | 0.684 s | — |
+| ZDT2 (`p=12, pop=52, gens=250`) | `--threads 1` | 267 ms (15%) | 222 ms (12%) | 1.730 s | 1.729 s | 2.162 s -> 1.384 s |
+| ZDT2 (`p=12, pop=52, gens=250`) | default | 266 ms (15%) | 231 ms (13%) | 1.698 s | 1.701 s | — |
+| DTLZ2 (`p=12, pop=92, gens=150`) | `--threads 1` | 757 ms (24%) | 660 ms (21%) | 3.140 s | 3.108 s | 3.369 s -> 2.710 s |
+| DTLZ2 (`p=12, pop=92, gens=150`) | default | 748 ms (24%) | 642 ms (21%) | 3.124 s | 3.021 s | — |
+| DTLZ2 (`p=23, pop=300, gens=20`) | `--threads 1` | 884 ms (25%) | 736 ms (22%) | 3.491 s | 3.306 s | — |
+| DTLZ2 (`p=23, pop=300, gens=20`) | default | 879 ms (25%) | 743 ms (22%) | 3.459 s | 3.396 s | — |
+
+### Seed=1 oracle CSV SHA-256 parity (`de64ff3` vs candidate)
+
+- `bend_zdt1_p12_pop52_g100_s1_pymoo_F.csv`: `bbbb95c43918f3098723a493b31243927d23a03bb1546ac48fad67e132ea3316` (`CMP_OK`)
+- `bend_zdt2_p12_pop52_g250_s1_pymoo_F.csv`: `727c91178e494e028881663b68f7439cfec369289878a5d0c9ee1d6b896ebe7d` (`CMP_OK`)
+- `bend_dtlz2_p12_pop92_g150_s1_pymoo_F.csv`: `bc65189bf871db6b0463fb27a0b5ef915f8b4781729bb704f1b2a02bb255eabd` (`CMP_OK`)
+- `compare_yardstick.py`: `cells_compared=9 matched=9 drifted=0 skipped=0`, `yardstick=pass`.
+
