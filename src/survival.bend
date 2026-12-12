@@ -298,8 +298,270 @@ def associate_raw.go(
       lo hi = associate_raw.go(dirs, p, List.take(&2, Ind.Individual, all, mid), List.take(&2, List<&2, F32>, F, mid)) associate_raw.go(dirs, p, List.drop(&2, Ind.Individual, all, mid), List.drop(&2, List<&2, F32>, F, mid))
       List.append(&2, Assignment, lo, hi)
 
+def dirs_dim.eq(+m: Nat, dirs: List<&2, List<&2, F32>>) -> Bool:
+  match dirs:
+    case Nil{}:
+      True{}
+    case +d <> rest:
+      Bool.and(Nat.is_eq(Util.list_len(F32, d), m), dirs_dim.eq(m, rest))
+
+def dirs_uniform(dirs: List<&2, List<&2, F32>>) -> Nat:
+  match dirs:
+    case Nil{}:
+      0n
+    case +d <> rest:
+      +m = Util.list_len(F32, d)
+      Bool.pick(Nat, dirs_dim.eq(m, rest), m, 0n)
+
+def arr_consume.join(+u: Unit, +v: Unit) -> Unit:
+  Unit{}
+
+def arr_consume(a: Array<F32>) -> Unit:
+  match a:
+    case ALeaf{+x}:
+      Unit{}
+    case ANode{xs, ys}:
+      arr_consume.join(arr_consume(xs), arr_consume(ys))
+
+def arr_flatten_rows(rows: List<&2, List<&2, F32>>) -> List<&2, F32>:
+  match rows:
+    case Nil{}:
+      Nil{}
+    case row <> rest:
+      List.append(&2, F32, row, arr_flatten_rows(rest))
+
+def arr_depth.go(fuel: Nat, +need: Nat, +d: Nat, +cap: Nat, lt: Bool) -> Nat:
+  match fuel lt:
+    case 0n False{}:
+      d
+    case 0n True{}:
+      d
+    case 1n+p False{}:
+      d
+    case 1n+p True{}:
+      +cap2 = Nat.add(cap, cap)
+      arr_depth.go(p, need, Nat.add(d, 1n), cap2, Nat.is_lt(cap2, need))
+
+def arr_depth(+need: Nat) -> Nat:
+  +m = Nat.max(need, 1n)
+  arr_depth.go(32n, m, 0n, 1n, Nat.is_lt(1n, m))
+
+def arr_fill_from(xs: List<&2, F32>, arr: Array<F32>, +i: Nat) -> Array<F32>:
+  match xs:
+    case Nil{}:
+      arr
+    case x <> rest:
+      arr_fill_from(rest, Array.set(F32, arr, U32.from_nat(i), x), Nat.add(i, 1n))
+
+def arr_pack_dirs(dirs: List<&2, List<&2, F32>>) -> Array<F32>:
+  +flat = arr_flatten_rows(dirs)
+  +need = Util.list_len(F32, flat)
+  arr_fill_from(flat, Array.new(F32, arr_depth(need), 0.0), 0n)
+
+def arr_sqr(+y: F32) -> F32:
+  F32.mul(y, y)
+
+# Tail-loop walks from index `last` down into `acc = 0.0` preserve exact
+# x0*y0 + (x1*y1 + ... + 0.0) parenthesization of Util.vec_dot / resid_sq.
+def arr_sqnorm_tail(left: Nat, +i: U32, +acc: F32, r: Array<F32> & F32) -> Array<F32> & F32:
+  match left r:
+    case 0n Tuple{a, +y}:
+      (a, F32.add(F32.mul(y, y), acc))
+    case 1n+k Tuple{a, +y}:
+      +j = (i - 1 : U32)
+      arr_sqnorm_tail(k, j, F32.add(F32.mul(y, y), acc), Array.get(F32, a, j))
+
+def arr_dot_tail(fr: List<&2, F32>, +i: U32, +acc: F32, r: Array<F32> & F32) -> Array<F32> & F32:
+  match fr r:
+    case Nil{} Tuple{a, y}:
+      (a, acc)
+    case x <> Nil{} Tuple{a, y}:
+      (a, F32.add(F32.mul(x, y), acc))
+    case x <> xs Tuple{a, y}:
+      +j = (i - 1 : U32)
+      arr_dot_tail(xs, j, F32.add(F32.mul(x, y), acc), Array.get(F32, a, j))
+
+def arr_resid_tail(+t: F32, fr: List<&2, F32>, +i: U32, +acc: F32, r: Array<F32> & F32) -> Array<F32> & F32:
+  match fr r:
+    case Nil{} Tuple{a, y}:
+      (a, acc)
+    case x <> Nil{} Tuple{a, y}:
+      (a, F32.add(arr_sqr(F32.sub(x, F32.mul(t, y))), acc))
+    case x <> xs Tuple{a, y}:
+      +j = (i - 1 : U32)
+      arr_resid_tail(t, xs, j, F32.add(arr_sqr(F32.sub(x, F32.mul(t, y))), acc), Array.get(F32, a, j))
+
+def arr_perp.fin(pair: Array<F32> & F32) -> Array<F32> & F32:
+  (dirs2, rs) = pair
+  (dirs2, F32.sqrt(rs))
+
+def arr_perp.after_dot(+fr: List<&2, F32>, +last: U32, +ww: F32, pair: Array<F32> & F32) -> Array<F32> & F32:
+  (dirs1, fw) = pair
+  +t = F32.div(fw, ww)
+  arr_perp.fin(arr_resid_tail(t, fr, last, 0.0, Array.get(F32, dirs1, last)))
+
+def arr_perp.pick(+f: List<&2, F32>, +fr: List<&2, F32>, dirs: Array<F32>, +last: U32, +ww: F32, tiny: Bool) -> Array<F32> & F32:
+  match tiny:
+    case True{}:
+      (dirs, F32.sqrt(Util.vec_sqnorm(f)))
+    case False{}:
+      arr_perp.after_dot(fr, last, ww, arr_dot_tail(fr, last, 0.0, Array.get(F32, dirs, last)))
+
+def arr_perp.after_ww(+f: List<&2, F32>, +fr: List<&2, F32>, +last: U32, pair: Array<F32> & F32) -> Array<F32> & F32:
+  (dirs1, +ww) = pair
+  arr_perp.pick(f, fr, dirs1, last, ww, F32.is_lt(ww, 0.0000000000000001))
+
+def arr_perp(+f: List<&2, F32>, +fr: List<&2, F32>, dirs: Array<F32>, +last: U32, +k: Nat) -> Array<F32> & F32:
+  arr_perp.after_ww(f, fr, last, arr_sqnorm_tail(k, last, 0.0, Array.get(F32, dirs, last)))
+
+def nearest_arr_asg.tail(
+  remaining: Nat,
+  +f: List<&2, F32>,
+  +fr: List<&2, F32>,
+  +k: Nat,
+  +mu: U32,
+  +last: U32,
+  +i: Nat,
+  +best_i: Nat,
+  +best_d: F32,
+  r: Array<F32> & F32
+) -> Array<F32> & Assignment:
+  match remaining r:
+    case 0n Tuple{a, +d}:
+      +lt = F32.is_lt(d, best_d)
+      (a, MkAssignment{Bool.pick(Nat, lt, i, best_i), Bool.pick(F32, lt, d, best_d), 0n})
+    case 1n+rest Tuple{a, +d}:
+      +lt = F32.is_lt(d, best_d)
+      +last2 = (last + mu : U32)
+      nearest_arr_asg.tail(
+        rest,
+        f,
+        fr,
+        k,
+        mu,
+        last2,
+        1n+i,
+        Bool.pick(Nat, lt, i, best_i),
+        Bool.pick(F32, lt, d, best_d),
+        arr_perp(f, fr, a, last2, k)
+      )
+
+def nearest_arr_asg.after0(
+  rest: Nat,
+  +f: List<&2, F32>,
+  +fr: List<&2, F32>,
+  +k: Nat,
+  +mu: U32,
+  +last0: U32,
+  r0: Array<F32> & F32
+) -> Array<F32> & Assignment:
+  match rest r0:
+    case 0n Tuple{a0, +d0}:
+      (a0, MkAssignment{0n, d0, 0n})
+    case 1n+rest2 Tuple{a0, +d0}:
+      +last1 = (last0 + mu : U32)
+      nearest_arr_asg.tail(
+        rest2,
+        f,
+        fr,
+        k,
+        mu,
+        last1,
+        1n,
+        0n,
+        d0,
+        arr_perp(f, fr, a0, last1, k)
+      )
+
+def nearest_arr_asg.go(+f: List<&2, F32>, +dirs_list: List<&2, List<&2, F32>>, dirs: Array<F32>, +m: Nat, +r: Nat) -> Array<F32> & Assignment:
+  match m r:
+    case 0n 0n:
+      (dirs, nearest_one(f, dirs_list))
+    case 0n 1n+rest:
+      (dirs, nearest_one(f, dirs_list))
+    case 1n+k 0n:
+      (dirs, nearest_one(f, dirs_list))
+    case 1n+k 1n+rest:
+      +fr = List.reverse(&2, F32, f)
+      +last0 = U32.from_nat(k)
+      +mu = U32.from_nat(1n+k)
+      nearest_arr_asg.after0(rest, f, fr, k, mu, last0, arr_perp(f, fr, dirs, last0, k))
+
+def nearest_arr_asg.fit(+f: List<&2, F32>, +dirs_list: List<&2, List<&2, F32>>, dirs: Array<F32>, +m: Nat, +r: Nat, ok: Bool) -> Array<F32> & Assignment:
+  match ok:
+    case True{}:
+      nearest_arr_asg.go(f, dirs_list, dirs, m, r)
+    case False{}:
+      (dirs, nearest_one(f, dirs_list))
+
+def nearest_arr_asg(+f: List<&2, F32>, +dirs_list: List<&2, List<&2, F32>>, dirs: Array<F32>, +m: Nat, +r: Nat) -> Array<F32> & Assignment:
+  nearest_arr_asg.fit(f, dirs_list, dirs, m, r, Nat.is_eq(Util.list_len(F32, f), m))
+
+def seq_pop_arr.nil(u: Unit) -> List<&2, Assignment>:
+  Nil{}
+
+def seq_pop_arr.got(rec: Array<F32> -> List<&2, Assignment>, pair: Array<F32> & Assignment) -> List<&2, Assignment>:
+  (dirs2, a) = pair
+  a <> rec(dirs2)
+
+def seq_pop_arr(pop: List<&2, Ind.Individual>, +dirs_list: List<&2, List<&2, F32>>, +m: Nat, +r: Nat, dirs: Array<F32>, +F: List<&2, List<&2, F32>>) -> List<&2, Assignment>:
+  match pop:
+    case Nil{}:
+      seq_pop_arr.nil(arr_consume(dirs))
+    case +ind <> rest:
+      match F:
+        case Nil{}:
+          seq_pop_arr.got((d => seq_pop_arr(rest, dirs_list, m, r, d, Nil{})), nearest_arr_asg(Ind.objectives(ind), dirs_list, dirs, m, r))
+        case +f <> fs:
+          seq_pop_arr.got((d => seq_pop_arr(rest, dirs_list, m, r, d, fs)), nearest_arr_asg(f, dirs_list, dirs, m, r))
+
+def map_arr.after_clone(rec_lo: Array<F32> -> List<&2, Assignment>, rec_hi: Array<F32> -> List<&2, Assignment>, pair: Array<F32> & Array<F32>) -> List<&2, Assignment>:
+  (d1, d2) = pair
+  lo hi = rec_lo(d1) rec_hi(d2)
+  List.append(&2, Assignment, lo, hi)
+
+def map_arr.go(+dirs_list: List<&2, List<&2, F32>>, +m: Nat, +r: Nat, +chunk: Nat, +fuel: Nat, dirs: Array<F32>, +pop: List<&2, Ind.Individual>, +F: List<&2, List<&2, F32>>, split: Bool) -> List<&2, Assignment>:
+  match fuel split:
+    case 0n True{}:
+      seq_pop_arr(pop, dirs_list, m, r, dirs, F)
+    case 0n False{}:
+      seq_pop_arr(pop, dirs_list, m, r, dirs, F)
+    case 1n+p False{}:
+      seq_pop_arr(pop, dirs_list, m, r, dirs, F)
+    case 1n+p True{}:
+      +n = Util.list_len(Ind.Individual, pop)
+      +c = Nat.max(chunk, 1n)
+      +mid = Nat.div(n, 2n)
+      map_arr.after_clone(
+        (d1 => map_arr.go(dirs_list, m, r, chunk, p, d1, List.take(&2, Ind.Individual, pop, mid), List.take(&2, List<&2, F32>, F, mid), Nat.is_gt(mid, c))),
+        (d2 => map_arr.go(dirs_list, m, r, chunk, p, d2, List.drop(&2, Ind.Individual, pop, mid), List.drop(&2, List<&2, F32>, F, mid), Nat.is_gt(Nat.sub(n, mid), c))),
+        Array.clone(F32, dirs)
+      )
+
+def associate_arr(+pop: List<&2, Ind.Individual>, +F: List<&2, List<&2, F32>>, +dirs: List<&2, List<&2, F32>>, +m: Nat, +r: Nat) -> List<&2, Assignment>:
+  +n = Util.list_len(Ind.Individual, pop)
+  Util.list_take_pad(
+    Assignment,
+    MkAssignment{0n, 0.0, 0n},
+    map_arr.go(dirs, m, r, 32n, n, arr_pack_dirs(dirs), pop, F, Nat.is_gt(n, 32n)),
+    n
+  )
+
+def associate_raw.pick(+pop: List<&2, Ind.Individual>, +F: List<&2, List<&2, F32>>, +dirs: List<&2, List<&2, F32>>, +m: Nat, ok: Bool) -> List<&2, Assignment>:
+  match ok:
+    case True{}:
+      associate_arr(pop, F, dirs, m, Util.list_len(List<&2, F32>, dirs))
+    case False{}:
+      associate_raw.go(dirs, Util.list_len(Ind.Individual, pop), pop, F)
+
 def associate_raw(+pop: List<&2, Ind.Individual>, +F: List<&2, List<&2, F32>>, +dirs: List<&2, List<&2, F32>>) -> List<&2, Assignment>:
-  associate_raw.go(dirs, Util.list_len(Ind.Individual, pop), pop, F)
+  match pop:
+    case Nil{}:
+      Nil{}
+    case +h <> +t:
+      +pop2 = {h <> t : List<&2, Ind.Individual>}
+      +m = dirs_uniform(dirs)
+      associate_raw.pick(pop2, F, dirs, m, Nat.is_gt(m, 0n))
 
 # Histogram increments commute. Mid-split asgs, then add count vectors.
 def count_raw.go(+n: Nat, +fuel: Nat, asgs: List<&2, Assignment>) -> List<&2, Nat>:
