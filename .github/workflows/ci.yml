@@ -180,7 +180,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Not the required `verify` check. Pins unsga3-bench-kit at bench-kit-v1
+  # Not the required `verify` check. Pins unsga3-bench-kit at bench-kit-v1.1
   # and writes the NDS results JSON. Same runs-on as verify and scaling.
   bench-kit:
     name: bench-kit
@@ -200,6 +200,7 @@ jobs:
           set +a
           echo "KIT_REPO=$KIT_REPO" >> "$GITHUB_ENV"
           echo "KIT_TAG=$KIT_TAG" >> "$GITHUB_ENV"
+          echo "KIT_TAG_OBJECT=$KIT_TAG_OBJECT" >> "$GITHUB_ENV"
           echo "KIT_COMMIT=$KIT_COMMIT" >> "$GITHUB_ENV"
           echo "KIT_MANIFEST_SHA256=$KIT_MANIFEST_SHA256" >> "$GITHUB_ENV"
 
@@ -215,8 +216,10 @@ jobs:
       - name: Fail unless the tag peels to the pinned commit
         working-directory: unsga3-bench-kit
         run: |
+          tag_object=$(git rev-parse "$KIT_TAG")
           got=$(git rev-parse "${KIT_TAG}^{commit}")
-          echo "tag ${KIT_TAG} peels to ${got}"
+          echo "tag ${KIT_TAG} object ${tag_object} peels to ${got}"
+          test "$tag_object" = "$KIT_TAG_OBJECT"
           test "$got" = "$KIT_COMMIT"
 
       - name: Verify kit manifest hashes

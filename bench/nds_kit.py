@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Run Bend NDS over unsga3-bench-kit v1 and write the kit results JSON.
+"""Run Bend NDS over unsga3-bench-kit and write the kit results JSON.
 
 Pin lives in bench-kit.lock. The kit checker validates the results schema;
 it does not compare fronts. This driver applies PARITY.md:
 
-- full golden_csharp/<stem>.json: exact C# Sort order by default; fronts
-  may also be compared as sets (declared Bend exception) when membership
-  matches and within-front order differs
+- Bend uses set-front comparison: fronts match when the index sets are equal.
+  Within-front order is not part of Bend parity and is not an exception.
+- full golden_csharp/<stem>.json is preferred when that file exists
 - else golden_from_csharp_tests/<stem>.json: every listed check must hold;
   a partial pass is pending, not a match
 - else pending
 
-Declared exceptions are written only when observed. Constraint domination
-is not an exception. Unexpected mismatches fail the process.
+Declared Bend exceptions, written only when observed:
+- nan_objectives: NaN compared through F32.is_lt
+- F32-width near-ties that merge fronts
+
+Constraint domination is not an exception. Unexpected mismatches fail the
+process.
 """
 
 from __future__ import annotations
@@ -35,9 +39,8 @@ DEFAULT_OUT = ROOT / "bench" / "out" / "nds_kit_results.json"
 
 REF_HOST = "DESKTOP-ELN7SGD"
 
-NAN_REASON = "IEEE NaN comparisons; C# orders NaN worse than finite"
-SET_REASON = "within-front index order differs; fronts compared as sets"
-NEAR_TIE_REASON = "F32 near-tie collapsed two fixture values that binary64 keeps distinct"
+NAN_REASON = "NaN compared through F32.is_lt; C# orders NaN worse than finite"
+NEAR_TIE_REASON = "F32-width near-tie merged fronts that binary64 keeps distinct"
 
 
 def load_lock(path: Path) -> dict[str, str]:
@@ -48,7 +51,7 @@ def load_lock(path: Path) -> dict[str, str]:
             continue
         key, _, value = line.partition("=")
         values[key.strip()] = value.strip()
-    required = ("KIT_REPO", "KIT_TAG", "KIT_COMMIT", "KIT_MANIFEST_SHA256")
+    required = ("KIT_REPO", "KIT_TAG", "KIT_TAG_OBJECT", "KIT_COMMIT", "KIT_MANIFEST_SHA256")
     missing = [key for key in required if not values.get(key)]
     if missing:
         raise SystemExit(f"{path}: missing {', '.join(missing)}")
@@ -68,6 +71,9 @@ def verify_kit(kit: Path, lock: dict[str, str]) -> None:
     if not kit.is_dir():
         raise SystemExit(f"kit checkout missing: {kit}")
     tag = lock["KIT_TAG"]
+    tag_object = run(["git", "rev-parse", tag], cwd=kit).stdout.strip()
+    if tag_object != lock["KIT_TAG_OBJECT"]:
+        raise SystemExit(f"{tag} object is {tag_object}, expected {lock['KIT_TAG_OBJECT']}")
     peeled = run(["git", "rev-parse", f"{tag}^{{commit}}"], cwd=kit).stdout.strip()
     if peeled != lock["KIT_COMMIT"]:
         raise SystemExit(f"{tag}^{{commit}} is {peeled}, expected {lock['KIT_COMMIT']}")
@@ -94,19 +100,6 @@ def parse_fixture_meta(path: Path) -> tuple[int, int, list[list[str]]]:
     m = int(data[1].split()[1], 10)
     points = [line.split() for line in data[2:]]
     return n, m, points
-
-
-def fixture_has_nan(points: list[list[str]]) -> bool:
-    for row in points:
-        for tok in row:
-            if tok.lower() in {"nan", "+nan", "-nan"}:
-                return True
-            try:
-                if math.isnan(float(tok)):
-                    return True
-            except ValueError:
-                continue
-    return False
 
 
 def f32_collapses_near_ties(points: list[list[str]]) -> bool:
@@ -152,40 +145,32 @@ def fronts_cover(fronts: object, n: int) -> str | None:
     return None
 
 
-def compare_full(got: list[list[int]], golden: list[list[int]]) -> tuple[str, str | None]:
-    if got == golden:
-        return "match", None
-    got_sets = [frozenset(front) for front in got]
-    gold_sets = [frozenset(front) for front in golden]
-    if got_sets == gold_sets:
-        return "mismatch", SET_REASON
-    return "mismatch", None
+def compare_full(got: list[list[int]], golden: list[list[int]]) -> str:
+    """Bend set-front comparison: corresponding fronts match as index sets."""
+    if len(got) != len(golden):
+        return "mismatch"
+    if [frozenset(front) for front in got] == [frozenset(front) for front in golden]:
+        return "match"
+    return "mismatch"
 
 
-def apply_partial(got: list[list[int]], checks: list[dict]) -> tuple[bool, str | None]:
-    order_diff = False
+def apply_partial(got: list[list[int]], checks: list[dict]) -> bool:
     for check in checks:
         if "front_count" in check:
             if len(got) != check["front_count"]:
-                return False, None
+                return False
             continue
         front_i = check["front"]
         if front_i >= len(got):
-            return False, None
+            return False
         front = got[front_i]
         if "count" in check and len(front) != check["count"]:
-            return False, None
+            return False
         if "indices" in check:
             expected = check["indices"]
-            if front == expected:
-                continue
-            if set(front) == set(expected) and len(front) == len(expected):
-                order_diff = True
-                continue
-            return False, None
-    if order_diff:
-        return True, SET_REASON
-    return True, None
+            if set(front) != set(expected) or len(front) != len(expected):
+                return False
+    return True
 
 
 def build_harness() -> Path:
@@ -345,33 +330,29 @@ def evaluate_parity(kit: Path, binary: Path) -> dict:
         part_path = gold_part / f"{stem}.json"
         if full_path.is_file():
             golden = json.loads(full_path.read_text(encoding="utf-8"))
-            status, observed = compare_full(got, golden)
-            if status == "match":
+            if compare_full(got, golden) == "match":
                 match += 1
                 continue
             mismatch += 1
-            if observed == SET_REASON:
-                exceptions.append({"case": stem, "reason": SET_REASON})
-            elif fixture_has_nan(points) or stem in {"nan_objectives", "nan_cv"}:
+            if stem == "nan_objectives":
                 exceptions.append({"case": stem, "reason": NAN_REASON})
             elif f32_collapses_near_ties(points):
                 exceptions.append({"case": stem, "reason": NEAR_TIE_REASON})
             else:
-                unexpected.append(f"{stem}: full golden mismatch got={got} golden={golden}")
+                unexpected.append(
+                    f"{stem}: set-front mismatch bend={got} golden={golden}"
+                )
             continue
 
         if part_path.is_file():
             payload = json.loads(part_path.read_text(encoding="utf-8"))
-            ok, observed = apply_partial(got, payload["checks"])
-            if ok:
+            if apply_partial(got, payload["checks"]):
                 partial_pass += 1
                 pending += 1
-                if observed:
-                    exceptions.append({"case": stem, "reason": observed})
                 continue
             partial_fail += 1
             mismatch += 1
-            if fixture_has_nan(points) or stem in {"nan_objectives", "nan_cv"}:
+            if stem == "nan_objectives":
                 exceptions.append({"case": stem, "reason": NAN_REASON})
             elif f32_collapses_near_ties(points):
                 exceptions.append({"case": stem, "reason": NEAR_TIE_REASON})
@@ -396,7 +377,7 @@ def evaluate_parity(kit: Path, binary: Path) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Bend NDS bench-kit v1 driver")
+    parser = argparse.ArgumentParser(description="Bend NDS bench-kit driver")
     parser.add_argument("--kit", type=Path, required=True, help="checkout of unsga3-bench-kit")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--skip-verify", action="store_true")
