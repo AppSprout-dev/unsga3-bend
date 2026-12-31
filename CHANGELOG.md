@@ -14,6 +14,10 @@ GitHub tree **0.1.1** was a docs/ab confidence bump only. That tag did not hub-p
 
 - Per-CPU scaling row for Xeon 6973P-C. Median of per-VM medians from six Actions VMs (source hash `d30d939f00fc9243`, Bend 2.0.40, 4 vCPU), with the published margin. Time median 143.5 ms, margin 0.249, limit 179.2315 ms. The two VMs named with that model in the 0.2.3 notes (runs 44590362350 and 44597186408) stay out: they were source hash `f165242dcafcb14b`. EPYC rows, RSS margins, the ratio ceiling, and `max_exponent` are unchanged. Not an IGD / HV claim. Not a hub publish.
 
+### Changed
+
+- Scaling gate time and wall checks compare this tree with one unmodified reference build in the same job (`bench/scale_gate.py`). Pass when candidate median / reference median at `m3p12n92` is at most `1.15`. The planted `control-uniform` is again a fixed 2× spin of the same work. Per-CPU time rows in `bench/baseline.json` stay as history and are not the pass/fail time gate. RSS keeps the absolute check. Not a hub publish.
+
 ### Fixed
 
 - Pin the pymoo IGD oracle to `pymoo==0.6.2` and `numpy==1.26.4` via [`ab/requirements-oracle.txt`](ab/requirements-oracle.txt). The required `verify` job, the verify skill, and the doctor all use that file so an unpinned `pip install --upgrade pymoo numpy` cannot move the published seed-1 tables. Not a hub publish.

@@ -1,6 +1,6 @@
 # Scaling gate
 
-CI job `scaling` fails when DTLZ2 runtime or peak RSS scales worse than the bound for that series, or when the reference-size median on this runner's CPU model regresses past the baseline recorded for that model. A CPU model with no time baseline fails the job. RSS is compared on every model. The job also fails when a negative control is not caught by the check named for it. It is not the required `verify` check. Branch protection is unchanged.
+CI job `scaling` fails when DTLZ2 runtime or peak RSS scales worse than the bound for that series, or when the candidate/reference time ratio at `m3p12n92` exceeds `1 + R`. The reference is one unmodified build of the same DTLZ2 bench from the same job. RSS keeps the absolute check against [`baseline.json`](baseline.json) on every model. The job also fails when a negative control is not caught by the check named for it. It is not the required `verify` check. Branch protection is unchanged.
 
 Bend is whatever `https://bend-lang.com/install.sh` installs. Nothing here pins a version. CPU only: every sample is `--threads 1`. There is no GPU and no Metal path. `BEND_NO_TELEMETRY=1` is set on the workflow and again on the scaling job.
 
@@ -9,7 +9,7 @@ python3 bench/test_scale_gate.py
 python3 bench/scale_gate.py --run
 ```
 
-`--run` exits 0 only when every measure workload passes and every control is caught by its named check. Time and wall rows in [`baseline.json`](baseline.json) are per CPU model (EPYC 7763, EPYC 9V74, EPYC 9V45, Xeon 6975P-C, Xeon 6973P-C, Xeon Platinum 8573C), taken from GitHub Actions runs on those hosts. An unlisted model fails the absolute check instead of skipping it. Do not replace a row from a dev VM, and do not raise a ceiling, `max_exponent`, or a margin to make a control pass. A model needs five separate VMs before it gains a row. Xeon 6973P-C has six, all on source hash `d30d939f00fc9243`.
+`--run` exits 0 only when every measure workload passes and every control is caught by its named check. Time and wall at the reference size compare this tree with the same-job reference build. Per-CPU time and wall rows in [`baseline.json`](baseline.json) stay in the file as history (EPYC 7763, EPYC 9V74, EPYC 9V45, Xeon 6975P-C, Xeon 6973P-C, Xeon Platinum 8573C). They are not the pass/fail time gate. RSS rows, the endpoint-ratio ceiling, and the committed fits are still read. Do not replace a row from a dev VM, and do not raise a ceiling, `max_exponent`, `R`, or a margin to make a control pass. Do not size a control from a limit.
 
 ## Method
 
@@ -19,7 +19,17 @@ The fit is log-log OLS of ln(value) on ln(n). The 95% interval uses Student's t 
 
 A time series that grows by less than 2×, and whose upper bound is still at or under the allowed slope, is **skipped** when the workload says `flat_ok`. A memory series that grows by less than 1.25× is treated the same way. Skipping is how a fixed footprint avoids a fake slope. An upper bound that clears the allowance still fails.
 
-The absolute check is one-sided, at one reference size: fail when the median is over baseline × (1 + margin). The margin is not chosen by hand. Two sweeps supply it:
+The same-run check is one-sided, at `m3p12n92`: fail when candidate median / reference median is over `1 + R`. `R` is `0.15`. Sixteen interleaved A/A blocks on a cloud VM (`Intel(R) Xeon(R) Processor`, Bend 2.0.41) gave time ratios from 0.9840 to 1.0212 (median 1.0000, CV 0.00960). The published margin formula on those ratios is `need = max(5 × 0.00960, 2 × 0.02116) = 0.048`. Hosted within-run time CVs in `baseline.json` top out at 0.026; `5 × 0.026 = 0.130`. `R = 0.15` sits above both and still fails a uniform 2× plant (`2.0 > 1.15`) on any VM speed, because both sides run on the same VM.
+
+The reference commit is one rule:
+
+- `pull_request`: `github.event.pull_request.base.sha`
+- `push`: `HEAD^`
+- local: `--reference-sha`, else `SCALING_REFERENCE_SHA`, else `origin/main`, else `HEAD^`
+
+CI sets `SCALING_REFERENCE_SHA` and checks out full history so that commit is present. The job builds the reference once, reuses the Bend install, and interleaves candidate and reference runs at `m3p12n92` (one warmup each, then five measured pairs). No extra slope sweep of the reference.
+
+RSS still uses the absolute check: fail when the median is over baseline × (1 + margin). The margin is not chosen by hand. Two sweeps supply it:
 
 ```
 need = max(5 × larger reference CV, 2 × |median_a / median_b − 1|)
@@ -28,11 +38,11 @@ margin = need rounded up to the next 0.001
 
 Sample CV is the n−1 standard deviation divided by the absolute mean. An exact thousandth stays put. The published check of that rounding is 0.5200370151746644 → 0.521, 0.13263110427830926 → 0.133, and 0.4511025764755765 → 0.452.
 
-Time and wall use one baseline per CPU model. `ubuntu-latest` has already been an EPYC 7763 (208 ms at N=92), an EPYC 9V74 (221 ms), an EPYC 9V45 (147 ms), a Xeon 6975P-C (234 ms), a Xeon 6973P-C (143.5 ms), and a Xeon Platinum 8573C (271 ms). A model that is not in the table is `skipped-machine`, which fails the job: the uniform control is not caught, and a measure workload emits `::warning` and does not pass. RSS ignores the model string. The cross-run RSS spread (15208–15324 KB, and 103508–103600 KB) sits inside the within-machine margins 0.109 and 0.003, so those margins were not raised.
+RSS ignores the model string. The cross-run RSS spread (15208–15324 KB, and 103508–103600 KB) sits inside the within-machine margins 0.109 and 0.003, so those margins were not raised.
 
-A model seen on five or more separate VMs uses that same formula across the VMs. Each VM median is already five fresh processes after one warmup. The committed median is the median of the VM medians. The CV in the formula is the largest within-VM sample CV, and the two medians are the smallest and largest VM medians (`margin_need(cv, min, max)`). A two-sided 95% CI of the mean of the VM medians (Student's t, df = VMs − 1) is stored as `ci95` and is not the limit. Fewer than five VMs leaves the table as it was. EPYC 9V74 stays the single run 44212931647 (221 ms, margin 0.077, limit 238.017 ms). Later VMs of that model were faster, and folding them in would widen that margin, so the row stays. Xeon 6973P-C is six VMs on source hash `d30d939f00fc9243` (time median 143.5 ms, margin 0.249, limit 179.2315 ms). The two VMs from runs 44590362350 and 44597186408 stay out of that row: they were measured on source hash `f165242dcafcb14b`. Xeon Platinum 8573C has two VMs; the committed row stays the single run 44213844582. EPYC 7763 stays the two-sweep confirmation from run 44210506592. Later VMs of that model stay out of the row: folding them in would widen the 0.043 margin, and the top-level medians and the ratio ceiling stay tied to that run.
+The old time table is kept so the recorded runner numbers stay readable. `ubuntu-latest` has already been an EPYC 7763 (208 ms at N=92), an EPYC 9V74 (221 ms), an EPYC 9V45 (147 ms), a Xeon 6975P-C (234 ms), a Xeon 6973P-C (143.5 ms), and a Xeon Platinum 8573C (271 ms). Those rows could sit about 2× above what a later VM of the same model actually did: PR #59 run 52940539209 attempt 1 landed on a fast 9V74 at 110 ms against the recorded 221 ms, so a real 2× regression could still pass the absolute check. The same-run ratio is the check that sees that gap.
 
-A same-job ratio to the N² loop does not replace those rows. On the three hosts the N=92 algorithm time divided by that loop was 1.61, 1.55, and 2.95. A margin wide enough to accept 2.95 also accepts the uniform spin, whose ratio to the same loop was 3.34 and 3.10 on the first two hosts. A second copy of the algorithm would track the clock, and a real slowdown would move both copies, so the ratio would stay put. The millisecond table is the check that still sees the reference size.
+A same-job ratio to the N² loop does not replace the reference build. On the three hosts the N=92 algorithm time divided by that loop was 1.61, 1.55, and 2.95. A margin wide enough to accept 2.95 also accepts the uniform spin, whose ratio to the same loop was 3.34 and 3.10 on the first two hosts. The reference is a second copy of the same DTLZ2 bench from the unmodified commit, not a different workload.
 
 The previous point-estimate checks are still applied and are not raised: time-vs-N ceiling 2.5, time-vs-R ceiling 1.5, exponent drift 0.40 above the committed slope, endpoint-ratio margins 1.75 (time) and 1.15 (RSS).
 
@@ -40,18 +50,22 @@ The previous point-estimate checks are still applied and are not raised: time-vs
 
 | Workload | Series | Caught by |
 |---|---|---|
-| `dtlz2-time` | DTLZ2 M=3 p=12, N=46..368 (8×), gens=16, `algo_ms` | within, allowed 2.190, and the legacy 2.5 ceiling; endpoint ratio at or under 46.671; absolute at `m3p12n92` |
-| `dtlz2-wall` | same cells, process wall time | within, allowed 2.35, legacy ceiling 2.5; absolute at `m3p12n92` |
-| `dtlz2-r` | N=92, p=4,8,12,20 (R=15..231, 15.4×) | skipped or within; upper bound and the 1.5 ceiling still fail a steep series |
+| `dtlz2-time` | DTLZ2 M=3 p=12, N=46..368 (8×), gens=16, `algo_ms` | within, allowed 2.190, and the legacy 2.5 ceiling; endpoint ratio at or under 46.671; same-run ratio at `m3p12n92` at most 1.15 |
+| `dtlz2-wall` | same cells, process wall time | within, allowed 2.35, legacy ceiling 2.5; same-run ratio at `m3p12n92` at most 1.15 |
+| `dtlz2-r` | N=92, p=4,8,12,20 (R=15..231, 15.4×) | skipped or within; upper bound and the 1.5 ceiling still fail a steep series; same-run ratio at `m3p12n92` |
 | `dtlz2-rss` | N=3000, gens=1, one cell | absolute RSS only. No slope: one cell cannot span 8× |
 | `alloc-linear` | cons cells `1000·n`, n=400..3200 (8×) | RSS within, allowed 1.35; absolute at `a3200` |
 | `control-quadratic` | same N grid, `16000` repeats of an N² add loop | endpoint ratio **over** 46.671. The slope interval meets the algorithm's, so `worse` is not the check |
 | `control-alloc` | cons cells `n·n`, n=800..6400 (8×) | **worse** on RSS. Exit 1 otherwise |
-| `control-uniform` | same N grid, then a spin of another `run_ms` | time stays **within**, and absolute time **fails** against the `dtlz2-time` reference |
+| `control-uniform` | same N grid, then another `run_ms` of spin | time stays **within**, and the same-run ratio **fails** against the reference DTLZ2 median |
 
 `dtlz2-extra` (M=5 and M=8) and `dtlz2-floor` (`m0idle`) are recorded and not fitted. A miss on one named check fails the run even when some other check already failed.
 
-`m3p12n92` on the uniform control is compared with the fast reference, not with a stored copy of the slowed median. A stored copy would make 2× look normal.
+`m3p12n92` on the uniform control is compared with the same-job reference DTLZ2 median, not with a stored copy of the slowed median. A stored copy would make 2× look normal.
+
+The plant is a fixed extra spin of another `run_ms` after Run. It is never sized from a limit. On a fast 9V74 the old absolute check compared that 2× median with the recorded row: DTLZ2 110 ms, spin 224 ms, limit 238.017, and 224 < 238.017, so the planted failure did not trip. The same-run check compares 224 with the reference median on that same VM. A 2× plant fails `1.15` on a fast VM and on a slow VM. A real 2× candidate regression against an unchanged reference fails the same way.
+
+Jason decided option B on 2026-12-31: same-run comparison. The earlier limit-sized spin (`target = max(2 × local, 1.25 × limit)`) tripped by construction and only proved the comparison ran.
 
 ## Runner results
 
@@ -92,7 +106,7 @@ Uniform spin, N=92, against the fast limit for that same CPU:
 | Xeon 6973P-C | 143.5 ms | 0.249 | 179.2315 ms | 286 ms | 59.6% |
 | Xeon Platinum 8573C | 271 ms | 0.056 | 286.176 ms | 560 ms | 95.7% |
 
-The 7763 margin is the two-sweep formula, and its spin is the confirmation sweep. The 9V74 and 8573C margins are `5 ×` that one run's sample CV, rounded up, and their spins are that run. The 9V45 and 6975P-C spins are the smallest uniform median on the VMs in the row, which is the closest the control came to the limit. On every model the spin is **within** on the slope and **fail** on the absolute check.
+Those rows are the old absolute check on VMs near the recorded baseline. They stay in `baseline.json` as history. The live control is the same fixed 2× plant, judged against the same-run reference median. On every VM the spin is **within** on the slope and **fail** on the same-run ratio.
 
 Wall time on the confirmation sweep: slope 1.7810, interval [1.5780, 1.9840], r² 0.9933. **Within** 2.35. Reference median 210.357 ms, margin **0.044**. Wall reference medians: 9V74 stays 223.044 ms (margin 0.074, limit 239.549 ms). On the multi-VM rows, 9V45 is 149.411 ms (margin 0.139), 6975P-C is 235.984 ms (margin 0.095), and 6973P-C is 145.188 ms (margin 0.235, limit 179.308 ms).
 
@@ -127,7 +141,7 @@ Time vs R, one shot: R=15 → 187 ms, 45 → 199, 91 → 223, 231 → 283. Slope
 
 N=3000, gens=1, one process: `algo_ms` 18434, wall 18.437 s, RSS 14496 KB. The idle floor on the same binary was 11776 KB. This is the absolute RSS reference. gens=16 here would be about 16×18 s, and 8× the population is not a CI cell.
 
-Uniform spin at N=92: fast one-shot 218 ms, uniform 448 ms. The uniform series stayed within (slope 1.4611, high 1.5526, r² 0.9980). The slope does not see a constant factor. The absolute check does, once a baseline exists.
+Uniform spin at N=92: fast one-shot 218 ms, uniform 448 ms. The uniform series stayed within (slope 1.4611, high 1.5526, r² 0.9980). The slope does not see a constant factor. The same-run ratio does.
 
 M=5 p=4 N=70 was 169 ms, M=8 p=2 N=36 was 74 ms, M=8 p=3 N=120 was 550 ms, all on the RSS floor. They are not one exponent.
 
@@ -137,12 +151,12 @@ M=5 p=4 N=70 was 169 ms, M=8 p=2 N=36 was 74 ms, M=8 p=3 N=120 was 550 ms, all o
 - Algorithm RSS cannot span 8× above the runtime floor inside the job. The slope series is the cons-cell allocation. N=3000 gens=1 is the absolute RSS cell.
 - The N² allocation series starts at n=800. n=400 is still on the floor, and that single point made the interval inconclusive.
 - Time vs R is allowed to be flat. Association is linear in R and the sort does not read R, so a series that stays under 2× is skipped when its upper bound is still at or under 1.35. A steep series still fails.
-- `bench/slow_pass.bend` is the old N³ `List.get` walk. It stays in the tree and is not the live control. On the merged gate the N=92 burn at weight 600 was 3289 ms. The same weight at N=368 is about (368/92)³ ≈ 64× that, on the order of 200 s per sample, which does not fit six runs across an 8× grid. A synthetic cubic series is unit-tested as **worse**. The live controls are the N² loop, the N² allocation, and the uniform 2× spin.
+- `bench/slow_pass.bend` is the old N³ `List.get` walk. It stays in the tree and is not the live control. On the merged gate the N=92 burn at weight 600 was 3289 ms. The same weight at N=368 is about (368/92)³ ≈ 64× that, on the order of 200 s per sample, which does not fit six runs across an 8× grid. A synthetic cubic series is unit-tested as **worse**. The live controls are the N² loop, the N² allocation, and the fixed uniform 2× spin.
 - The previous exponent-drift and endpoint-ratio checks stay beside the new interval and the reference median.
 - Slack 0.35 and r² 0.75 are adopted constants. They are not refit from this tree. A GitHub r² that lands on the floor gets written down here; the floor is not lowered to hide it.
 - Two sweeps run only while the baseline is unrecorded, so the margin comes from the runner. After that draft is committed, the job is one sweep. The N=3000 cell is about 18 s, and six samples of it are not doubled on later runs.
-- Absolute milliseconds for time and wall are the row for this runner's CPU model. Record that row from Actions artifacts. A baseline filled in on a dev VM will fail the runner.
+- Time and wall at the reference size are a same-run ratio against one unmodified reference build. RSS absolutes stay the rows in `baseline.json`. A baseline filled in on a dev VM can still fail the RSS check.
 
 ## Files
 
-[`scale_run.bend`](scale_run.bend) is the native driver. [`quad_pass.bend`](quad_pass.bend) and [`alloc_pass.bend`](alloc_pass.bend) are the controls. Neither is imported by `src/lib.bend`. [`gate.config.json`](gate.config.json) is the grid. The script caches `bench/out/scale_run-dev` by a hash of `src/*.bend` and the bench sources.
+[`scale_run.bend`](scale_run.bend) is the native driver. [`quad_pass.bend`](quad_pass.bend) and [`alloc_pass.bend`](alloc_pass.bend) are the controls. Neither is imported by `src/lib.bend`. [`gate.config.json`](gate.config.json) is the grid. The script caches `bench/out/scale_run-dev` by a hash of `src/*.bend` and the bench sources, and caches `bench/out/scale_run-ref` from the reference worktree the same way.
