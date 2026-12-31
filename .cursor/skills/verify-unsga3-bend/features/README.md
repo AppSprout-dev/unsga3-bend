@@ -8,7 +8,7 @@ This directory is where verification of unsga3-bend's user-facing behavior is ke
 - Put `$HOME/.bend/bin` on PATH, set `BEND_NO_TELEMETRY=1`, and run `bend update` so Bend is current. Never pin a version.
 - Have clang 14+ on PATH (system package, or `scripts/zig_clang_shim.sh`).
 - `scripts/doctor.sh` must exit 0.
-- Optional oracles: pymoo in a venv, plus dotnet with `UNSGA3_CS_ROOT` pointing outside this repo. A missing oracle means a `skip:` line, and that cell stays unverified.
+- Optional oracles: pymoo from `ab/requirements-oracle.txt` in a venv, plus dotnet with `UNSGA3_CS_ROOT` pointing outside this repo. A missing oracle means a `skip:` line, and that cell stays unverified.
 
 ## Driving conventions
 

@@ -1415,7 +1415,8 @@ def compare_cd_same.feas(+f: List<&2, F32>, +cv: F32, feas: Bool) -> {NDS.compar
 def Laws.dominates_cd_irreflexive(ind):
   +f = Ind.objectives(ind)
   +cv = Ind.constraint_violation(ind)
-  dominates_via(NDS.compare_cd(f, f, cv, cv), compare_cd_same.feas(f, cv, F32.is_le(cv, 0.0)))
+  +r = NDS.rank_cv(cv)
+  dominates_via(NDS.compare_cd(f, f, cv, cv), compare_cd_same.feas(f, r, F32.is_le(r, 0.0)))
 
 # --- normalize_nd_cv_len -------------------------------------------------
 

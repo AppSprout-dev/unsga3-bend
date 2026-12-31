@@ -32,7 +32,7 @@ eval "$(.cursor/skills/verify-unsga3-bend/scripts/zig_clang_shim.sh /tmp/unsga3-
 
 Optional oracles. Without them, those cells print `skip:` and stay unverified:
 
-- pymoo (IGD yardstick and the pymoo NSGA-III column): `python3 -m venv /tmp/unsga3-bend-verify/venv && /tmp/unsga3-bend-verify/venv/bin/pip install pymoo numpy`, then put that venv's `bin` first on PATH.
+- pymoo (IGD yardstick and the pymoo NSGA-III column): `python3 -m venv /tmp/unsga3-bend-verify/venv && /tmp/unsga3-bend-verify/venv/bin/pip install -r ab/requirements-oracle.txt`, then put that venv's `bin` first on PATH. That file pins `pymoo==0.6.2` and `numpy==1.26.4`, the versions that reproduced the seed-1 pymoo cells in docs/ORACLE-MULTISEED.md. Python 3.12 has wheels for numpy 1.26.4.
 - C# column and the Layer-1 fixture: `export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="$HOME/.dotnet"` and `UNSGA3_CS_ROOT=<Unsga3 checkout outside this repo>`. A `git archive <sha> | tar -x -C /tmp/unsga3-cs` export of AppSprout-dev/Unsga3 works. Never clone Unsga3 into this tree (AGENTS.md product lock).
 
 Ready means `doctor.sh` exits 0.
@@ -45,7 +45,7 @@ Read-only. Run it first, and again whenever something looks off:
 .cursor/skills/verify-unsga3-bend/scripts/doctor.sh
 ```
 
-It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3/numpy, pymoo, dotnet, and whether `UNSGA3_CS_ROOT` is valid. It exits 1 if bend, clang 14+, python3, or numpy is missing, or if `UNSGA3_CS_ROOT` points inside this repo.
+It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3, numpy and pymoo versions, dotnet, and whether `UNSGA3_CS_ROOT` is valid. It exits 1 if bend, clang 14+, python3, or numpy is missing, if numpy or an installed pymoo does not match `ab/requirements-oracle.txt`, or if `UNSGA3_CS_ROOT` points inside this repo. A missing pymoo still prints `absent` and leaves the IGD column unverified.
 
 ## Drive
 
@@ -75,7 +75,7 @@ It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3/nu
 
    Pass is `yardstick=pass`: at least one cell compared, `drifted=0`, and `skipped=0`. Every fresh `igd=` cell and front size must match the published per-seed table to 6 decimals. Zero compared cells always fails, because a run with no oracles proves nothing. Any `skip:` row fails unless you pass `--allow-skip`, and then you report those columns as unverified. For a quick check, use `--seeds 1` and list the seeds you actually ran.
 
-4. Scaling gate (not the `verify` job). The fitter needs no Bend run. `--run` needs clang and a CPU model listed in `bench/baseline.json` for exit 0. An unlisted model exits 1. See [features/scaling-gate.md](features/scaling-gate.md).
+4. Scaling gate (not the `verify` job). The fitter needs no Bend run. `--run` needs clang and a reachable reference commit (`origin/main` or `--reference-sha`). Time and wall use a same-run candidate/reference ratio. RSS still reads `bench/baseline.json`. See [features/scaling-gate.md](features/scaling-gate.md).
 
    ```bash
    python3 bench/test_scale_gate.py
@@ -119,5 +119,5 @@ All paths are relative to `.cursor/skills/verify-unsga3-bend/`. Run them from an
 - A closed wall **exits 0** with `ALL PROOFS CHECK` and **0 `@unsafe`** names, on both `bend PROOF.bend` and `bend src/lib.bend` (CONTRIBUTING.md "Proof wall"). `nth_comp` is fuel-bounded, not an unsafe block. Use `check_proof_wall.py`. It requires that empty set, 0 `?TODO`, and a strict parse: a taint header, a TODO report, or a type error's `Error:` / `- expected :` block fails the wall. The checker still accepts the older taint layouts (one name per line, or a comma-separated `defs that depend on @unsafe:` line) so a regression that brings taint back is visible. Any non-empty set is a finding. If you change the parser, rerun `--self-test`.
 - `bend LAWS.bend --check-only` reports one TODO per law (36 on this tree) and exits 1. Laws are open claims and `PROOF.bend` closes them. `bend challenges/NicheCountSum.challenge.bend` must report exactly `1 TODO found`. Filling that hole would be a second proof, so don't.
 - `ab/dump_bend_run.py --native` silently falls back to the interpreter when `bend -o` fails (for example, no clang). Look for `native: compile_s=` or `native: cache hit` on stderr. `gates.sh` checks this.
-- The published tables are the 2026-11-26 host in docs/ORACLE-MULTISEED.md: Bend 2.0.40, clang 18.1.3, C# `b350a88`, pymoo 0.6.2. If a cell drifts, rerun that one seed first. Then report whether the Bend, C#, or pymoo column moved before calling it a product bug. C# moves with `UNSGA3_CS_ROOT`. The pymoo column also moves when numpy changes the stream behind `minimize(..., seed=)`, at the same pymoo version. A pymoo-only drift is an oracle move. Do not edit the published table to absorb it.
+- The published tables are the 2026-11-26 host in docs/ORACLE-MULTISEED.md: Bend 2.0.40, clang 18.1.3, C# `b350a88`, pymoo 0.6.2. Install the pymoo column from `ab/requirements-oracle.txt` (`pymoo==0.6.2`, `numpy==1.26.4`). If a cell drifts, rerun that one seed first. Then report whether the Bend, C#, or pymoo column moved before calling it a product bug. C# moves with `UNSGA3_CS_ROOT`. The pymoo column also moves when numpy changes the stream behind `minimize(..., seed=)`, at the same pymoo version. A pymoo-only drift is an oracle move. Do not edit the published table to absorb it.
 - ZDT2's A/B default is gens=250. gens=100 is early stress and collapses on both stacks (docs/ZDT2_COLLAPSE.md). That's not a regression.
