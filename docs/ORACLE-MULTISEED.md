@@ -37,13 +37,14 @@ export DOTNET_ROOT="$HOME/.dotnet"
 # C# checkout *outside* this repo (do not vendor Unsga3)
 export UNSGA3_CS_ROOT=/path/to/Unsga3
 
+python3 -m pip install -r ab/requirements-oracle.txt
 python3 ab/oracle_multiseed.py
 python3 ab/fixture_check.py
 ```
 
 `--reuse` skips a dump when the CSV already exists. `--seeds` / `--problems` / `--stacks` select a subset; list every seed you actually ran.
 
-`dump_csharp_run.py` skips without `UNSGA3_CS_ROOT` / `dotnet`. `dump_pymoo_nsga3.py` skips without pymoo. Do not invent a front or IGD.
+`dump_csharp_run.py` skips without `UNSGA3_CS_ROOT` / `dotnet`. `dump_pymoo_nsga3.py` skips without pymoo. Install the pymoo column from [`ab/requirements-oracle.txt`](../ab/requirements-oracle.txt) (`pymoo==0.6.2`, `numpy==1.26.4`). Do not invent a front or IGD.
 
 ## Host for the tables below
 

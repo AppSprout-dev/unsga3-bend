@@ -22,8 +22,24 @@ if command -v clang >/dev/null; then
 else say clang "MISSING (native -o builds fail; see SKILL.md Launch for the shim)"; fail=1; fi
 
 command -v python3 >/dev/null && say python3 "$(python3 --version 2>&1)" || { say python3 MISSING; fail=1; }
-if python3 -c 'import numpy' 2>/dev/null; then say numpy ok; else say numpy "MISSING (ab/ tests need it)"; fail=1; fi
-pv=$(python3 -c 'import pymoo;print(pymoo.__version__)' 2>/dev/null) && say pymoo "$pv" || say pymoo "absent (IGD + pymoo column print skip:)"
+ORACLE_REQ="$ROOT/ab/requirements-oracle.txt"
+want_numpy=$(sed -n 's/^numpy==//p' "$ORACLE_REQ" | head -1)
+want_pymoo=$(sed -n 's/^pymoo==//p' "$ORACLE_REQ" | head -1)
+if [ -z "$want_numpy" ] || [ -z "$want_pymoo" ]; then
+  say oracle "MISSING pins in $ORACLE_REQ"; fail=1
+fi
+nv=$(python3 -c 'import numpy; print(numpy.__version__)' 2>/dev/null) && {
+  say numpy "$nv"
+  if [ -n "$want_numpy" ] && [ "$nv" != "$want_numpy" ]; then
+    say numpy "DRIFT: got $nv, oracle pin is $want_numpy ($ORACLE_REQ)"; fail=1
+  fi
+} || { say numpy "MISSING (ab/ tests need it)"; fail=1; }
+pv=$(python3 -c 'import pymoo;print(pymoo.__version__)' 2>/dev/null) && {
+  say pymoo "$pv"
+  if [ -n "$want_pymoo" ] && [ "$pv" != "$want_pymoo" ]; then
+    say pymoo "DRIFT: got $pv, oracle pin is $want_pymoo ($ORACLE_REQ)"; fail=1
+  fi
+} || say pymoo "absent (IGD + pymoo column print skip:)"
 if command -v dotnet >/dev/null; then say dotnet "$(dotnet --version 2>/dev/null)"; else say dotnet "absent (C# column prints skip:)"; fi
 if [ -n "${UNSGA3_CS_ROOT:-}" ]; then
   if [ -d "$UNSGA3_CS_ROOT/tools/OracleCompare" ]; then
