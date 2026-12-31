@@ -1,7 +1,7 @@
 {
   "port": "unsga3-bend",
-  "port_sha": "cc234d0bdc4cfefcb42340c96ecaa7bdd98c56a6",
-  "kit_tag": "bench-kit-v1",
+  "port_sha": "9492fa4255597335ca73d61313d4d48941b0aaf8",
+  "kit_tag": "bench-kit-v1.1",
   "machine": {
     "cpu": "Intel(R) Xeon(R) Processor (SMOKE ONLY on cursor; not DESKTOP-ELN7SGD)",
     "cores": 4,
@@ -19,43 +19,43 @@
     {
       "fixture": "bench_m3_n100",
       "runs": 12,
-      "median_ns": 1482767.5,
-      "min_ns": 1405278,
-      "max_ns": 1585890,
-      "p25_ns": 1438101.25,
-      "p75_ns": 1510899.0,
+      "median_ns": 1493180.0,
+      "min_ns": 1433179,
+      "max_ns": 1537795,
+      "p25_ns": 1482382.5,
+      "p75_ns": 1509800.0,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     },
     {
       "fixture": "bench_m3_n1000",
       "runs": 12,
-      "median_ns": 81673740.0,
-      "min_ns": 76240604,
-      "max_ns": 84231144,
-      "p25_ns": 78815289.25,
-      "p75_ns": 83192743.25,
+      "median_ns": 81023928.5,
+      "min_ns": 73213470,
+      "max_ns": 86786908,
+      "p25_ns": 79048297.75,
+      "p75_ns": 82660433.25,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     },
     {
       "fixture": "bench_m3_n5000",
       "runs": 12,
-      "median_ns": 2325007669.0,
-      "min_ns": 1767709601,
-      "max_ns": 2657895193,
-      "p25_ns": 2128768707.75,
-      "p75_ns": 2365514140.75,
+      "median_ns": 3617338984.5,
+      "min_ns": 2969703990,
+      "max_ns": 4102570112,
+      "p25_ns": 3382626101.0,
+      "p75_ns": 3734186509.75,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     }
   ],
   "parity": {
     "cases": 148,
-    "match": 0,
-    "mismatch": 1,
-    "pending": 147,
+    "match": 146,
+    "mismatch": 2,
+    "pending": 0,
     "exceptions": [
       {
         "case": "nan_objectives",
-        "reason": "IEEE NaN comparisons; C# orders NaN worse than finite"
+        "reason": "NaN compared through F32.is_lt; C# orders NaN worse than finite"
       }
     ]
   }
