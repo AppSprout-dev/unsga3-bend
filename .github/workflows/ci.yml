@@ -61,10 +61,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-py312-pymoo-numpy
+          key: pip-${{ runner.os }}-py312-${{ hashFiles('unsga3-bend/ab/requirements-oracle.txt') }}
 
-      - name: Install pymoo + numpy
-        run: python -m pip install --upgrade pymoo numpy
+      - name: Install pinned pymoo + numpy oracle
+        run: python -m pip install -r unsga3-bend/ab/requirements-oracle.txt
 
       - uses: actions/setup-dotnet@v4
         with:

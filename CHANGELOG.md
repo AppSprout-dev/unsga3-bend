@@ -16,6 +16,7 @@ GitHub tree **0.1.1** was a docs/ab confidence bump only. That tag did not hub-p
 
 ### Fixed
 
+- Pin the pymoo IGD oracle to `pymoo==0.6.2` and `numpy==1.26.4` via [`ab/requirements-oracle.txt`](ab/requirements-oracle.txt). The required `verify` job, the verify skill, and the doctor all use that file so an unpinned `pip install --upgrade pymoo numpy` cannot move the published seed-1 tables. Not a hub publish.
 - [docs/PROOF-SURFACE.md](docs/PROOF-SURFACE.md) drops the stale `@unsafe` caveat on the Das–Dennis length laws. The closed wall is 36 laws: `bend PROOF.bend` and `bend src/lib.bend` exit 0 with `ALL PROOFS CHECK` and 0 `@unsafe`. `nth_comp` is fuel-bounded. Those laws stay length claims. Not a hub publish.
 
 ## [0.2.3] - 2026-11-29

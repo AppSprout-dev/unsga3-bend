@@ -165,6 +165,6 @@ python3 ab/profile_bend_run.py --problem zdt2 --partitions 12 --pop 52 --gens 25
 | `fixture_check.py` | Layer-1 bit-check: dump Bend + C# selected fronts on a JSON fixture, then `compare.py` |
 | `test_catalog_smoke.py` | `bend src/catalog_smoke.bend`: catalog dims, box ends, Evaluate(x=0.5), pop=4 gens=1 Run. No IGD |
 
-Multi-seed ZDT1 / ZDT2 / DTLZ2 tables + fixture matrix: [docs/ORACLE-MULTISEED.md](../docs/ORACLE-MULTISEED.md). Best-of-k on those Bend seeds: [docs/BEST_OF_K.md](../docs/BEST_OF_K.md) (`python3 ab/best_of_k.py`). Catalog measurements: [docs/ORACLE-CATALOG.md](../docs/ORACLE-CATALOG.md) (`python3 ab/oracle_catalog.py`).
+Oracle Python deps for those tables: `python3 -m pip install -r ab/requirements-oracle.txt` (`pymoo==0.6.2`, `numpy==1.26.4`). Multi-seed ZDT1 / ZDT2 / DTLZ2 tables + fixture matrix: [docs/ORACLE-MULTISEED.md](../docs/ORACLE-MULTISEED.md). Best-of-k on those Bend seeds: [docs/BEST_OF_K.md](../docs/BEST_OF_K.md) (`python3 ab/best_of_k.py`). Catalog measurements: [docs/ORACLE-CATALOG.md](../docs/ORACLE-CATALOG.md) (`python3 ab/oracle_catalog.py`).
 
 ZDT2 multi-seed collapse on **both** stacks at gens=100: [docs/ZDT2_COLLAPSE.md](../docs/ZDT2_COLLAPSE.md). A/B default is gens=250 / `pymoo`. `dump_bend_run.py --tournament rank_niche` and `dump_csharp_run.py --tournament rank_niche` are diagnostic.
