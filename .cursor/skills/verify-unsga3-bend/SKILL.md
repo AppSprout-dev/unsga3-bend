@@ -75,7 +75,7 @@ It prints the HEAD SHA and date, the Bend version, clang (needs 14+), python3, n
 
    Pass is `yardstick=pass`: at least one cell compared, `drifted=0`, and `skipped=0`. Every fresh `igd=` cell and front size must match the published per-seed table to 6 decimals. Zero compared cells always fails, because a run with no oracles proves nothing. Any `skip:` row fails unless you pass `--allow-skip`, and then you report those columns as unverified. For a quick check, use `--seeds 1` and list the seeds you actually ran.
 
-4. Scaling gate (not the `verify` job). The fitter needs no Bend run. `--run` needs clang and a CPU model listed in `bench/baseline.json` for exit 0. An unlisted model exits 1. See [features/scaling-gate.md](features/scaling-gate.md).
+4. Scaling gate (not the `verify` job). The fitter needs no Bend run. `--run` needs clang and a reachable reference commit (`origin/main` or `--reference-sha`). Time and wall use a same-run candidate/reference ratio. RSS still reads `bench/baseline.json`. See [features/scaling-gate.md](features/scaling-gate.md).
 
    ```bash
    python3 bench/test_scale_gate.py

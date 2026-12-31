@@ -135,6 +135,10 @@ jobs:
     steps:
       - name: Check out unsga3-bend
         uses: actions/checkout@v4
+        with:
+          # Full history so the same-run reference commit is present:
+          # pull_request uses the PR base SHA; push uses HEAD^.
+          fetch-depth: 0
 
       - name: Install current Bend (never pinned)
         run: |
@@ -148,13 +152,19 @@ jobs:
       - name: Fitter unit checks
         run: python3 bench/test_scale_gate.py
 
-      # Two sweeps only while baseline.json is unrecorded, so the margin
+      # Two sweeps only while baseline.json is unrecorded, so the RSS margin
       # is measured on this runner. A recorded baseline is one sweep.
       # Exit 2 until that draft is committed. Controls are in the same run:
-      # the N² loop and the N² allocation must be worse, and the calibrated
-      # uniform spin must miss the slope and fail the absolute check.
+      # the N² loop and the N² allocation must be worse, and the fixed 2×
+      # uniform spin must miss the slope and fail the same-run ratio.
+      # One reference build of the unmodified base (PR) or parent (push).
       - name: Scaling gate
         run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            export SCALING_REFERENCE_SHA="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            export SCALING_REFERENCE_SHA="$(git rev-parse HEAD^)"
+          fi
           if python3 -c 'import json,sys; sys.exit(0 if json.load(open("bench/baseline.json")).get("recorded") else 1)'; then
             sweeps=1
           else
