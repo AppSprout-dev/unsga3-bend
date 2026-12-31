@@ -249,6 +249,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Named exception allowlist tests
+        run: python3 bench/test_nds_kit.py
+
       - name: Run NDS kit harness
         run: |
           mkdir -p "$RUNNER_TEMP/bench-kit"

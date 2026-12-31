@@ -11,19 +11,18 @@ it does not compare fronts. This driver applies PARITY.md:
   a partial pass is pending, not a match
 - else pending
 
-Declared Bend exceptions, written only when observed:
-- nan_objectives: NaN compared through F32.is_lt
-- F32-width near-ties that merge fronts
+Declared Bend exceptions are a named allowlist of case ids. Today that
+list is only nan_objectives. See the kit PARITY.md. A mismatch whose case
+id is not on the list is unexpected and fails the process. Fixture point
+values never decide whether a mismatch is declared.
 
-Constraint domination is not an exception. Unexpected mismatches fail the
-process.
+Constraint domination is not an exception.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import platform
 import statistics
@@ -39,8 +38,12 @@ DEFAULT_OUT = ROOT / "bench" / "out" / "nds_kit_results.json"
 
 REF_HOST = "DESKTOP-ELN7SGD"
 
-NAN_REASON = "NaN compared through F32.is_lt; C# orders NaN worse than finite"
-NEAR_TIE_REASON = "F32-width near-tie merged fronts that binary64 keeps distinct"
+# Named declared-exception case ids. Source: kit PARITY.md, Bend notes.
+# A mismatch is declared only when its case id is in this map. Point
+# values, including F32 near-ties, never add a case to this list.
+DECLARED_EXCEPTIONS = {
+    "nan_objectives": "NaN compared through F32.is_lt; C# orders NaN worse than finite",
+}
 
 
 def load_lock(path: Path) -> dict[str, str]:
@@ -102,25 +105,33 @@ def parse_fixture_meta(path: Path) -> tuple[int, int, list[list[str]]]:
     return n, m, points
 
 
-def f32_collapses_near_ties(points: list[list[str]]) -> bool:
-    """True when two distinct binary64 tokens become the same IEEE-754 binary32."""
-    import struct
+def declared_exception(stem: str) -> dict[str, str] | None:
+    """Return the declared exception for stem, or None if the case is not named."""
+    reason = DECLARED_EXCEPTIONS.get(stem)
+    if reason is None:
+        return None
+    return {"case": stem, "reason": reason}
 
-    seen: dict[bytes, str] = {}
-    for row in points:
-        for tok in row:
-            try:
-                value = float(tok)
-            except ValueError:
-                continue
-            if math.isnan(value) or math.isinf(value):
-                continue
-            packed = struct.pack("f", value)
-            prev = seen.get(packed)
-            if prev is not None and prev != tok and float(prev) != value:
-                return True
-            seen.setdefault(packed, tok)
-    return False
+
+def record_mismatch(
+    stem: str,
+    detail: str,
+    exceptions: list[dict[str, str]],
+    unexpected: list[str],
+) -> None:
+    declared = declared_exception(stem)
+    if declared is not None:
+        exceptions.append(declared)
+        return
+    unexpected.append(detail)
+
+
+def parity_exit_code(parity: dict) -> int:
+    if parity["unexpected"]:
+        return 1
+    if parity["cases"] != 148:
+        return 1
+    return 0
 
 
 def fronts_cover(fronts: object, n: int) -> str | None:
@@ -318,7 +329,7 @@ def evaluate_parity(kit: Path, binary: Path) -> dict:
 
     for path in cases:
         stem = path.stem
-        n, _m, points = parse_fixture_meta(path)
+        n, _m, _points = parse_fixture_meta(path)
         got = sort_case(binary, path)
         cover = fronts_cover(got, n)
         if cover:
@@ -334,14 +345,12 @@ def evaluate_parity(kit: Path, binary: Path) -> dict:
                 match += 1
                 continue
             mismatch += 1
-            if stem == "nan_objectives":
-                exceptions.append({"case": stem, "reason": NAN_REASON})
-            elif f32_collapses_near_ties(points):
-                exceptions.append({"case": stem, "reason": NEAR_TIE_REASON})
-            else:
-                unexpected.append(
-                    f"{stem}: set-front mismatch bend={got} golden={golden}"
-                )
+            record_mismatch(
+                stem,
+                f"{stem}: set-front mismatch bend={got} golden={golden}",
+                exceptions,
+                unexpected,
+            )
             continue
 
         if part_path.is_file():
@@ -352,14 +361,12 @@ def evaluate_parity(kit: Path, binary: Path) -> dict:
                 continue
             partial_fail += 1
             mismatch += 1
-            if stem == "nan_objectives":
-                exceptions.append({"case": stem, "reason": NAN_REASON})
-            elif f32_collapses_near_ties(points):
-                exceptions.append({"case": stem, "reason": NEAR_TIE_REASON})
-            else:
-                unexpected.append(
-                    f"{stem}: partial golden failed checks={payload['checks']} got={got}"
-                )
+            record_mismatch(
+                stem,
+                f"{stem}: partial golden failed checks={payload['checks']} got={got}",
+                exceptions,
+                unexpected,
+            )
             continue
 
         pending += 1
@@ -435,12 +442,10 @@ def main() -> int:
     for line in parity["unexpected"]:
         print(f"unexpected: {line}", file=sys.stderr)
     print(f"wrote {args.out}")
-    if parity["unexpected"]:
-        return 1
+    code = parity_exit_code(parity)
     if parity["cases"] != 148:
         print(f"expected 148 cases, got {parity['cases']}", file=sys.stderr)
-        return 1
-    return 0
+    return code
 
 
 if __name__ == "__main__":
