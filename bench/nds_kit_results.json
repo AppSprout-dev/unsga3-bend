@@ -1,6 +1,6 @@
 {
   "port": "unsga3-bend",
-  "port_sha": "9492fa4255597335ca73d61313d4d48941b0aaf8",
+  "port_sha": "b8340cad7c9af8e06996fc10a4daacb4d1e5a414",
   "kit_tag": "bench-kit-v1.1",
   "machine": {
     "cpu": "Intel(R) Xeon(R) Processor (SMOKE ONLY on cursor; not DESKTOP-ELN7SGD)",
@@ -19,38 +19,38 @@
     {
       "fixture": "bench_m3_n100",
       "runs": 12,
-      "median_ns": 1493180.0,
-      "min_ns": 1433179,
-      "max_ns": 1537795,
-      "p25_ns": 1482382.5,
-      "p75_ns": 1509800.0,
+      "median_ns": 1448695.0,
+      "min_ns": 1398359,
+      "max_ns": 1695674,
+      "p25_ns": 1422548.75,
+      "p75_ns": 1471845.75,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     },
     {
       "fixture": "bench_m3_n1000",
       "runs": 12,
-      "median_ns": 81023928.5,
-      "min_ns": 73213470,
-      "max_ns": 86786908,
-      "p25_ns": 79048297.75,
-      "p75_ns": 82660433.25,
+      "median_ns": 78645320.5,
+      "min_ns": 71237003,
+      "max_ns": 82757164,
+      "p25_ns": 75655000.75,
+      "p75_ns": 81177111.75,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     },
     {
       "fixture": "bench_m3_n5000",
       "runs": 12,
-      "median_ns": 3617338984.5,
-      "min_ns": 2969703990,
-      "max_ns": 4102570112,
-      "p25_ns": 3382626101.0,
-      "p75_ns": 3734186509.75,
+      "median_ns": 2168004112.0,
+      "min_ns": 1711056792,
+      "max_ns": 3518383773,
+      "p25_ns": 1990523273.0,
+      "p75_ns": 2228640331.5,
       "limiter": "native Bend NDS.sort after fixture load; CLOCK_MONOTONIC ns"
     }
   ],
   "parity": {
     "cases": 148,
-    "match": 146,
-    "mismatch": 2,
+    "match": 147,
+    "mismatch": 1,
     "pending": 0,
     "exceptions": [
       {
