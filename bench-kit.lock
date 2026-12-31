@@ -1,0 +1,6 @@
+# Pin for AppSprout-dev/unsga3-bench-kit. CI and bench/nds_kit.py read this file.
+# Tag object 65e8d1b647e09b6c72db7f125a6f9c2fb1870a10 must resolve to KIT_COMMIT.
+KIT_REPO=AppSprout-dev/unsga3-bench-kit
+KIT_TAG=bench-kit-v1
+KIT_COMMIT=e1d54a770483606444bb3991fe0a2aa533bad1a6
+KIT_MANIFEST_SHA256=33fc2a0e464ae9fe7e028c4152ee6313ff73fa66fe18c1f09608fea5d41fbeb7
