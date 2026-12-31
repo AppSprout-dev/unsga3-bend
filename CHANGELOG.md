@@ -17,6 +17,7 @@ GitHub tree **0.1.1** was a docs/ab confidence bump only. That tag did not hub-p
 ### Fixed
 
 - Constraint-domination ranks a NaN CV as worst (`rank_cv`: NaN → `+inf`), matching C# `CompareConstraintDominated` on finite-vs-NaN and NaN-vs-NaN. Kit `nan_cv` fronts are `[[0],[1,2]]`. `Laws.dominates_cd_irreflexive` is re-closed at `rank_cv(cv)`; the law statement is unchanged. Locked by [`src/cd_contract.bend`](src/cd_contract.bend). `level:schema` (PROOF.bend proof term only). Not a hub publish.
+- Pin the pymoo IGD oracle to `pymoo==0.6.2` and `numpy==1.26.4` via [`ab/requirements-oracle.txt`](ab/requirements-oracle.txt). The required `verify` job, the verify skill, and the doctor all use that file so an unpinned `pip install --upgrade pymoo numpy` cannot move the published seed-1 tables. Not a hub publish.
 - [docs/PROOF-SURFACE.md](docs/PROOF-SURFACE.md) drops the stale `@unsafe` caveat on the Das–Dennis length laws. The closed wall is 36 laws: `bend PROOF.bend` and `bend src/lib.bend` exit 0 with `ALL PROOFS CHECK` and 0 `@unsafe`. `nth_comp` is fuel-bounded. Those laws stay length claims. Not a hub publish.
 
 ## [0.2.3] - 2026-11-29
