@@ -32,7 +32,7 @@ eval "$(.cursor/skills/verify-unsga3-bend/scripts/zig_clang_shim.sh /tmp/unsga3-
 
 Optional oracles. Without them, those cells print `skip:` and stay unverified:
 
-- pymoo (IGD yardstick and the pymoo NSGA-III column): `python3 -m venv /tmp/unsga3-bend-verify/venv && /tmp/unsga3-bend-verify/venv/bin/pip install -r ab/requirements-oracle.txt`, then put that venv's `bin` first on PATH. That file pins `pymoo==0.6.2` and `numpy==1.26.4`, the versions that reproduced docs/ORACLE-MULTISEED.md. Python 3.12 has wheels for numpy 1.26.4.
+- pymoo (IGD yardstick and the pymoo NSGA-III column): `python3 -m venv /tmp/unsga3-bend-verify/venv && /tmp/unsga3-bend-verify/venv/bin/pip install -r ab/requirements-oracle.txt`, then put that venv's `bin` first on PATH. That file pins `pymoo==0.6.2` and `numpy==1.26.4`, the versions that reproduced the seed-1 pymoo cells in docs/ORACLE-MULTISEED.md. Python 3.12 has wheels for numpy 1.26.4.
 - C# column and the Layer-1 fixture: `export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="$HOME/.dotnet"` and `UNSGA3_CS_ROOT=<Unsga3 checkout outside this repo>`. A `git archive <sha> | tar -x -C /tmp/unsga3-cs` export of AppSprout-dev/Unsga3 works. Never clone Unsga3 into this tree (AGENTS.md product lock).
 
 Ready means `doctor.sh` exits 0.

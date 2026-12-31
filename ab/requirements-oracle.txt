@@ -1,8 +1,9 @@
-# Oracle Python toolchain for the IGD yardstick in docs/ORACLE-MULTISEED.md.
+# Oracle Python toolchain for the seed-1 IGD yardstick in docs/ORACLE-MULTISEED.md.
 # pymoo 0.6.2 is the published-table NSGA-III column. numpy 1.26.4 is the
-# stream that reproduced those pymoo cells (minimize(..., seed=)).
+# stream that reproduced the seed-1 pymoo cells (minimize(..., seed=)).
 # Unpinned `pip install pymoo numpy` now pulls later wheels and the seed-1
 # pymoo column drifts. Python 3.12 has wheels for numpy 1.26.4.
 # Install: python3 -m pip install -r ab/requirements-oracle.txt
 pymoo==0.6.2
 numpy==1.26.4
+
