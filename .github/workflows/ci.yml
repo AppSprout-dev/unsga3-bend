@@ -189,3 +189,80 @@ jobs:
           path: ${{ runner.temp }}/scaling
           if-no-files-found: warn
           retention-days: 14
+
+  # Not the required `verify` check. Pins unsga3-bench-kit at bench-kit-v1.1
+  # and writes the NDS results JSON. Same runs-on as verify and scaling.
+  bench-kit:
+    name: bench-kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BEND_NO_TELEMETRY: "1"
+    steps:
+      - name: Check out unsga3-bend
+        uses: actions/checkout@v4
+
+      - name: Read bench-kit.lock
+        run: |
+          set -a
+          # shellcheck disable=SC1091
+          . ./bench-kit.lock
+          set +a
+          echo "KIT_REPO=$KIT_REPO" >> "$GITHUB_ENV"
+          echo "KIT_TAG=$KIT_TAG" >> "$GITHUB_ENV"
+          echo "KIT_TAG_OBJECT=$KIT_TAG_OBJECT" >> "$GITHUB_ENV"
+          echo "KIT_COMMIT=$KIT_COMMIT" >> "$GITHUB_ENV"
+          echo "KIT_MANIFEST_SHA256=$KIT_MANIFEST_SHA256" >> "$GITHUB_ENV"
+
+      - name: Check out unsga3-bench-kit at the pinned tag
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KIT_REPO }}
+          ref: ${{ env.KIT_TAG }}
+          path: unsga3-bench-kit
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Fail unless the tag peels to the pinned commit
+        working-directory: unsga3-bench-kit
+        run: |
+          tag_object=$(git rev-parse "$KIT_TAG")
+          got=$(git rev-parse "${KIT_TAG}^{commit}")
+          echo "tag ${KIT_TAG} object ${tag_object} peels to ${got}"
+          test "$tag_object" = "$KIT_TAG_OBJECT"
+          test "$got" = "$KIT_COMMIT"
+
+      - name: Verify kit manifest hashes
+        working-directory: unsga3-bench-kit
+        run: |
+          actual=$(sha256sum MANIFEST.sha256 | awk '{print $1}')
+          echo "MANIFEST.sha256 ${actual}"
+          test "$actual" = "$KIT_MANIFEST_SHA256"
+          sha256sum -c MANIFEST.sha256
+
+      - name: Install current Bend (never pinned)
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://bend-lang.com/install.sh | sh
+          echo "$HOME/.bend/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Named exception allowlist tests
+        run: python3 bench/test_nds_kit.py
+
+      - name: Run NDS kit harness
+        run: |
+          mkdir -p "$RUNNER_TEMP/bench-kit"
+          python3 bench/nds_kit.py --kit "$GITHUB_WORKSPACE/unsga3-bench-kit" \
+            --out "$RUNNER_TEMP/bench-kit/nds_kit_results.json"
+
+      - name: Upload NDS kit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-kit-nds-results
+          path: ${{ runner.temp }}/bench-kit
+          if-no-files-found: warn
+          retention-days: 14
