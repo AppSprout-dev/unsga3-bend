@@ -3,8 +3,9 @@
 # Each point is the median of several runs of a fresh process, after one
 # discarded warmup. A log-log fit passes when its 95% confidence interval's
 # upper bound is at or under the allowed slope and r^2 clears the floor.
-# The absolute check is one-sided at one reference size, with a margin taken
-# from two real sweeps. Controls must be caught by a named check.
+# Time and wall at the reference size compare this tree with an unmodified
+# reference build from the same job. RSS stays an absolute check against
+# bench/baseline.json. Controls must be caught by a named check.
 
 import argparse
 import hashlib
@@ -22,9 +23,18 @@ ROOT = Path(__file__).resolve().parents[1]
 BENCH = Path(__file__).resolve().parent
 CONFIG_PATH = BENCH / "gate.config.json"
 BASELINE_PATH = BENCH / "baseline.json"
-RUN_SRC = BENCH / "scale_run.bend"
 OUT_DIR = BENCH / "out"
 DEV_BIN = OUT_DIR / "scale_run-dev"
+REF_BIN = OUT_DIR / "scale_run-ref"
+REF_TREE = OUT_DIR / "ref-src"
+SAME_RUN_CELL = "m3p12n92"
+# Pass when candidate median / reference median <= 1 + SAME_RUN_R.
+# 16 interleaved A/A blocks on this cloud VM: time ratios 0.9840..1.0212
+# (CV 0.00960). The published margin formula on those ratios needs 0.048.
+# Hosted within-run time CVs in baseline.json top out at 0.026; 5× that is
+# 0.130. R = 0.15 sits above both and still fails a uniform 2× plant
+# (2.0 > 1.15) on any VM speed, because both sides run on the same VM.
+SAME_RUN_R = 0.15
 
 # Student's t, two-sided 95% (one-sided 97.5%). df = n - 2. df >= 31 uses
 # the normal quantile. The df=2 entry is the published 4.302652729911275.
@@ -71,7 +81,6 @@ LEGACY_CEILINGS = {
 LEGACY_EXPONENT_MARGIN = 0.40
 LEGACY_RATIO_MARGIN = 1.75
 LEGACY_RSS_RATIO_MARGIN = 1.15
-
 
 def load_config(path=None):
     with open(path or CONFIG_PATH, encoding="utf-8") as f:
@@ -263,13 +272,6 @@ def machine_info():
     }
 
 
-def same_machine(a, b):
-    return (
-        a.get("cpu_model") == b.get("cpu_model")
-        and int(a.get("logical_cpus") or 0) == int(b.get("logical_cpus") or 0)
-    )
-
-
 def parse_kv(text):
     fields = {}
     for line in text.splitlines():
@@ -397,9 +399,16 @@ def fit_points(points):
     return fit
 
 
-def hash_sources():
-    files = [RUN_SRC, BENCH / "quad_pass.bend", BENCH / "alloc_pass.bend", BENCH / "slow_pass.bend"]
-    files.extend(sorted((ROOT / "src").glob("*.bend")))
+def hash_sources(root=None):
+    root = Path(root) if root is not None else ROOT
+    bench = root / "bench"
+    files = [
+        bench / "scale_run.bend",
+        bench / "quad_pass.bend",
+        bench / "alloc_pass.bend",
+        bench / "slow_pass.bend",
+    ]
+    files.extend(sorted((root / "src").glob("*.bend")))
     digest = hashlib.sha256()
     try:
         ver = subprocess.run([bend_exe(), "version"], capture_output=True, text=True, check=False)
@@ -423,22 +432,140 @@ def bend_exe():
     return "bend"
 
 
-def ensure_binary():
+def ensure_binary(root=None, dest=None, stamp_name="scale_run.sha"):
+    root = Path(root) if root is not None else ROOT
+    dest = Path(dest) if dest is not None else DEV_BIN
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = OUT_DIR / "scale_run.sha"
-    digest = hash_sources()
-    if DEV_BIN.exists() and stamp.exists() and stamp.read_text(encoding="utf-8").strip() == digest:
-        return DEV_BIN
+    stamp = OUT_DIR / stamp_name
+    digest = hash_sources(root)
+    src = root / "bench" / "scale_run.bend"
+    if dest.exists() and stamp.exists() and stamp.read_text(encoding="utf-8").strip() == digest:
+        return dest
     proc = subprocess.run(
-        [bend_exe(), str(RUN_SRC), "-o", str(DEV_BIN)],
-        cwd=ROOT,
+        [bend_exe(), str(src), "-o", str(dest)],
+        cwd=root,
         capture_output=True,
         text=True,
     )
-    if proc.returncode != 0 or not DEV_BIN.exists():
+    if proc.returncode != 0 or not dest.exists():
         raise RuntimeError(f"bend -o failed\n{proc.stderr[-800:]}")
     stamp.write_text(digest + "\n", encoding="utf-8")
-    return DEV_BIN
+    return dest
+
+
+def git_run(args, cwd=None, check=False):
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd or ROOT,
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def resolve_commit(spec):
+    if not spec:
+        return None
+    proc = git_run(["rev-parse", "--verify", f"{spec}^{{commit}}"])
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def fetch_commit(spec):
+    git_run(["fetch", "--no-tags", "origin", spec])
+    return resolve_commit(spec) or resolve_commit("FETCH_HEAD")
+
+
+def resolve_reference_sha(explicit=None):
+    """Unmodified reference commit for the same-run comparison.
+
+    pull_request: github.event.pull_request.base.sha (CI sets SCALING_REFERENCE_SHA).
+    push: HEAD^ (CI sets SCALING_REFERENCE_SHA to that parent).
+    Local: --reference-sha, else SCALING_REFERENCE_SHA, else origin/main, else HEAD^.
+    """
+    if explicit:
+        sha = resolve_commit(explicit) or fetch_commit(explicit)
+        if not sha:
+            raise RuntimeError(f"reference commit not found: {explicit}")
+        return sha
+    env = (os.environ.get("SCALING_REFERENCE_SHA") or "").strip()
+    if env and set(env) != {"0"}:
+        sha = resolve_commit(env) or fetch_commit(env)
+        if not sha:
+            raise RuntimeError(f"SCALING_REFERENCE_SHA not found: {env}")
+        return sha
+    sha = resolve_commit("origin/main")
+    if sha:
+        return sha
+    sha = resolve_commit("HEAD^")
+    if sha:
+        return sha
+    raise RuntimeError("no reference commit (need origin/main or HEAD^)")
+
+
+def ensure_reference_tree(sha):
+    """One detached worktree of the reference commit. Reused if the SHA matches."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    marker = REF_TREE / ".ref-sha"
+    if REF_TREE.exists() and marker.exists() and marker.read_text(encoding="utf-8").strip() == sha:
+        return REF_TREE
+    git_run(["worktree", "remove", "--force", str(REF_TREE)])
+    if REF_TREE.exists():
+        shutil.rmtree(REF_TREE)
+    git_run(["worktree", "prune"])
+    proc = git_run(["worktree", "add", "--detach", str(REF_TREE), sha])
+    if proc.returncode != 0:
+        raise RuntimeError(f"git worktree add failed for {sha}\n{proc.stderr[-800:]}")
+    marker.write_text(sha + "\n", encoding="utf-8")
+    return REF_TREE
+
+
+def ensure_reference_binary(sha):
+    tree = ensure_reference_tree(sha)
+    return ensure_binary(root=tree, dest=REF_BIN, stamp_name="scale_run-ref.sha")
+
+
+def measure_same_run_pair(cand_bin, ref_bin, config, cache):
+    """Interleave candidate and reference at the gate's N so both see the same VM."""
+    fast = workload_by_id(config, "dtlz2-time")
+    cell = SAME_RUN_CELL
+    gens = int(fast.get("gens") or 0)
+    key = ("fast", cell, gens, 0)
+    warmup = int(config["warmup_runs"])
+    repeats = int(config["measured_runs"])
+    for _ in range(warmup):
+        run_once(cand_bin, cell, "fast", gens, 0)
+        run_once(ref_bin, cell, "fast", gens, 0)
+    cand_samples = []
+    ref_samples = []
+    for _ in range(repeats):
+        cand_samples.append(run_once(cand_bin, cell, "fast", gens, 0))
+        ref_samples.append(run_once(ref_bin, cell, "fast", gens, 0))
+    cache[key] = cand_samples
+    return {
+        "cell": cell,
+        "candidate": cand_samples,
+        "reference": ref_samples,
+    }
+
+
+def same_run_limit():
+    return 1.0 + SAME_RUN_R
+
+
+def same_run_ratio(candidate_median, reference_median):
+    if reference_median <= 0.0:
+        raise ValueError("reference median")
+    return float(candidate_median) / float(reference_median)
+
+
+def same_run_status(candidate_median, reference_median):
+    """pass when the ratio is at or under 1+R. fail when it is over."""
+    ratio = same_run_ratio(candidate_median, reference_median)
+    if ratio > same_run_limit() + 1e-9:
+        return "fail", ratio
+    return "pass", ratio
 
 
 def run_workload(binary, workload, config, cache):
@@ -449,6 +576,29 @@ def run_workload(binary, workload, config, cache):
     return {"id": workload["id"], "cells": cells}
 
 
+def absolute_limit(workload, baseline, machine):
+    """Numeric RSS absolute limit, or None if the check cannot run.
+
+    Time and wall no longer use this path. Their pass/fail check is the
+    same-run ratio against the reference build. RSS still reads the
+    committed row: it does not move with the clock.
+    """
+    if workload["role"] not in ("measure", "uniform"):
+        return None
+    if workload.get("metric") != "rss":
+        return None
+    if not baseline or not baseline.get("recorded"):
+        return None
+    base_refs = baseline.get("references") or {}
+    key = workload.get("baseline_of") or workload["id"]
+    if key not in base_refs:
+        return None
+    base = base_refs[key]
+    median = float(base["median"])
+    margin = float(base["margin"])
+    return median * (1.0 + margin)
+
+
 def reference_point(measured, cell_id):
     for cell, samples in measured["cells"]:
         if cell == cell_id:
@@ -456,7 +606,7 @@ def reference_point(measured, cell_id):
     raise KeyError(cell_id)
 
 
-def summarize_workload(measured, workload, config, baseline, machine):
+def summarize_workload(measured, workload, config, baseline, machine, same_run=None):
     """One workload's verdicts. Does not decide the process exit."""
     result = {"id": workload["id"], "role": workload["role"], "metric": workload["metric"]}
     if workload.get("fit", True) and workload["role"] != "record":
@@ -491,58 +641,62 @@ def summarize_workload(measured, workload, config, baseline, machine):
             "samples": values,
             "cv": coefficient_of_variation(values),
         }
-        result["absolute"] = absolute_status(result["reference"], workload, baseline, machine)
+        metric = workload.get("metric")
+        if metric in ("time", "wall"):
+            result["same_run"] = same_run_fields(result["reference"], workload, same_run)
+        else:
+            result["absolute"] = absolute_status(result["reference"], workload, baseline, machine)
     return result
 
 
-def cpu_row(base, machine):
-    """The baseline row for this CPU model and logical CPU count, if recorded."""
-    table = base.get("by_cpu") or {}
-    row = table.get(machine.get("cpu_model"))
-    if not row:
-        return None
-    if int(row.get("logical_cpus") or 0) != int(machine.get("logical_cpus") or 0):
-        return None
-    return row
+def same_run_fields(candidate_ref, workload, same_run):
+    """Candidate median / same-job reference median at the gate's N."""
+    out = {
+        "cell": SAME_RUN_CELL,
+        "candidate_median": candidate_ref.get("median"),
+        "R": SAME_RUN_R,
+        "limit": same_run_limit(),
+    }
+    if not same_run or not same_run.get("reference"):
+        out["status"] = "missing-reference"
+        return out
+    metric = workload.get("metric") or "time"
+    ref_values = [metric_of(s, metric) for s in same_run["reference"]]
+    ref_median = median(ref_values)
+    cand_median = float(candidate_ref["median"])
+    status, ratio = same_run_status(cand_median, ref_median)
+    out.update(
+        {
+            "reference_median": ref_median,
+            "reference_samples": ref_values,
+            "ratio": ratio,
+            "status": status,
+        }
+    )
+    return out
 
 
 def absolute_status(reference, workload, baseline, machine):
-    """Compare one reference median.
+    """Compare one RSS reference median.
 
-    Time and wall are per CPU model. ubuntu-latest is not one CPU, and a
-    foreign burn does not track this algorithm across those models, so an
-    unknown model is skipped-machine (a failure, not a pass). RSS is compared
-    on every model: it does not move with the clock.
+    Time and wall used to be per CPU model. Those rows stay in
+    bench/baseline.json as history; they are not the pass/fail time gate.
+    RSS is compared on every model: it does not move with the clock.
     """
     if workload["role"] not in ("measure", "uniform"):
+        return "n/a"
+    if workload.get("metric") in ("time", "wall"):
         return "n/a"
     if not baseline or not baseline.get("recorded"):
         return "skipped-no-baseline"
     base_refs = baseline.get("references") or {}
-    # A uniform slowdown is compared with the fast workload's reference.
-    # Storing the slowed median as its own baseline would make 2× look normal.
     key = workload.get("baseline_of") or workload["id"]
     if key not in base_refs:
         return "skipped-no-baseline"
-    base = base_refs[key]
     reference["cpu"] = machine.get("cpu_model")
-    metric = workload.get("metric")
-    if metric in ("time", "wall"):
-        if base.get("by_cpu"):
-            row = cpu_row(base, machine)
-            if row is None:
-                return "skipped-machine"
-            median = float(row["median"])
-            margin = float(row["margin"])
-        elif not same_machine(machine, baseline.get("machine") or {}):
-            return "skipped-machine"
-        else:
-            median = float(base["median"])
-            margin = float(base["margin"])
-    else:
-        median = float(base["median"])
-        margin = float(base["margin"])
-    limit = median * (1.0 + margin)
+    limit = absolute_limit(workload, baseline, machine)
+    if limit is None:
+        return "skipped-no-baseline"
     reference["limit"] = limit
     if reference["median"] > limit + 1e-9:
         return "fail"
@@ -622,8 +776,9 @@ def control_caught(summary):
 
 
 def uniform_caught(summary):
-    """A uniform slowdown must miss the slope and trip the absolute check."""
-    return summary.get("fit_status") == "within" and summary.get("absolute") == "fail"
+    """A uniform slowdown must miss the slope and trip the same-run ratio."""
+    same = summary.get("same_run") or {}
+    return summary.get("fit_status") == "within" and same.get("status") == "fail"
 
 
 def measure_ok(summary):
@@ -632,8 +787,11 @@ def measure_ok(summary):
     fit_ok = summary.get("fit_status") in (None, "within", "skipped")
     legacy_ok = not summary.get("legacy")
     ratio_ok = summary.get("ratio_check") in (None, "pass", "skipped-no-baseline")
+    if summary.get("metric") in ("time", "wall"):
+        same = (summary.get("same_run") or {}).get("status")
+        speed_ok = same in (None, "pass")
+        return fit_ok and legacy_ok and ratio_ok and speed_ok
     absolute = summary.get("absolute")
-    # skipped-machine is not a pass. The job must say the check did not run.
     abs_ok = absolute in (None, "n/a", "pass")
     return fit_ok and legacy_ok and ratio_ok and abs_ok
 
@@ -651,18 +809,18 @@ def decide(summaries):
         if role == "record":
             continue
         if role == "measure":
-            if s.get("absolute") == "skipped-machine":
-                note_skipped_machine(s)
-                problems.append(f"{s['id']}:absolute:skipped-machine")
             fit_only_ok = s.get("fit_status") in (None, "within", "skipped") and not s.get("legacy") and s.get("ratio_check") in (
                 None,
                 "pass",
                 "skipped-no-baseline",
             )
-            if s.get("absolute") == "skipped-no-baseline" and fit_only_ok:
+            same = (s.get("same_run") or {}).get("status")
+            if same == "missing-reference":
+                problems.append(f"{s['id']}:same-run:missing-reference")
+            elif s.get("absolute") == "skipped-no-baseline" and fit_only_ok:
                 missing_baseline = True
                 problems.append(f"{s['id']}:absolute:skipped-no-baseline")
-            elif not measure_ok(s) and not (s.get("absolute") == "skipped-machine" and fit_only_ok):
+            elif not measure_ok(s):
                 problems.append(f"{s['id']}:fail")
         elif role == "control":
             if s.get("catch") == "endpoint-ratio" and s.get("ratio_check") == "skipped-no-baseline":
@@ -674,29 +832,17 @@ def decide(summaries):
         elif role == "uniform":
             if s.get("fit_status") != "within":
                 problems.append(f"{s['id']}:time:not-within")
-            if s.get("absolute") == "skipped-no-baseline":
-                missing_baseline = True
-                problems.append(f"{s['id']}:absolute:skipped-no-baseline")
-            elif s.get("absolute") == "skipped-machine":
-                # Not caught. e3acad68 failed here; a later commit must not pass it.
-                note_skipped_machine(s)
-                problems.append(f"{s['id']}:absolute:not-fail")
-            elif s.get("absolute") != "fail":
-                problems.append(f"{s['id']}:absolute:not-fail")
+            same = (s.get("same_run") or {}).get("status")
+            if same == "missing-reference":
+                problems.append(f"{s['id']}:same-run:missing-reference")
+            elif same != "fail":
+                problems.append(f"{s['id']}:same-run:not-fail")
     real = [p for p in problems if "skipped-no-baseline" not in p]
     if real:
         return 1, problems
     if missing_baseline:
         return 2, problems
     return 0, problems
-
-
-def note_skipped_machine(summary):
-    cpu = (summary.get("reference") or {}).get("cpu") or "unknown"
-    sys.stderr.write(
-        f"::warning title=absolute skipped::{summary['id']} absolute skipped-machine "
-        f"cpu={cpu}; the reference-size check did not run\n"
-    )
 
 
 def margin_from_sweeps(ref_a, ref_b):
@@ -780,8 +926,9 @@ def select_workloads(config, only):
     return [w for w in config["workloads"] if w["id"] in wanted]
 
 
-def run_sweep(binary, workloads, config):
-    cache = {}
+def run_sweep(binary, workloads, config, cache=None):
+    if cache is None:
+        cache = {}
     return [run_workload(binary, w, config, cache) for w in workloads]
 
 
@@ -862,6 +1009,19 @@ def format_report(summaries, code, problems):
             ceiling = s.get("ratio_ceiling")
             extra = f" ceiling={ceiling:.4f}" if ceiling is not None else ""
             lines.append(f"{s['id']} ratio {s['ratio_check']}{extra}")
+        if "same_run" in s:
+            same = s["same_run"]
+            cand = same.get("candidate_median")
+            ref_med = same.get("reference_median")
+            ratio = same.get("ratio")
+            cand_bit = f"{cand:.4g}" if isinstance(cand, (int, float)) else "none"
+            ref_bit = f"{ref_med:.4g}" if isinstance(ref_med, (int, float)) else "none"
+            ratio_bit = f"{ratio:.4f}" if isinstance(ratio, (int, float)) else "none"
+            lines.append(
+                f"{s['id']} same-run {same.get('status')} "
+                f"candidate={cand_bit} reference={ref_bit} "
+                f"ratio={ratio_bit} R={SAME_RUN_R:.2f}"
+            )
         if "absolute" in s:
             ref = s.get("reference") or {}
             limit = ref.get("limit")
@@ -912,6 +1072,7 @@ def main(argv=None):
     parser.add_argument("--report", type=Path, default=OUT_DIR / "report.json")
     parser.add_argument("--baseline", type=Path, default=BASELINE_PATH)
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
+    parser.add_argument("--reference-sha")
     args = parser.parse_args(argv)
     if not args.run:
         parser.error("pass --run")
@@ -920,22 +1081,30 @@ def main(argv=None):
     if args.sweeps < 1:
         parser.error("--sweeps must be >= 1")
     binary = ensure_binary()
+    ref_sha = resolve_reference_sha(args.reference_sha)
+    ref_bin = ensure_reference_binary(ref_sha)
     machine = machine_info()
     baseline = None
     if args.baseline.exists():
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
     measure = [w for w in workloads if w["role"] == "measure"]
-    sweep_a = run_sweep(binary, workloads, config)
+    cache = {}
+    same_run = measure_same_run_pair(binary, ref_bin, config, cache)
+    sys.stdout.write(
+        f"reference sha={ref_sha} cell={SAME_RUN_CELL} R={SAME_RUN_R:.2f}\n"
+    )
+    sweep_a = run_sweep(binary, workloads, config, cache)
     sweep_b = run_sweep(binary, measure, config) if args.sweeps >= 2 else None
     by_id = {m["id"]: m for m in sweep_a}
     summaries = [
-        summarize_workload(by_id[w["id"]], w, config, baseline, machine) for w in workloads
+        summarize_workload(by_id[w["id"]], w, config, baseline, machine, same_run)
+        for w in workloads
     ]
     attach_raw(summaries, sweep_a)
     if sweep_b is not None:
         by_b = {m["id"]: m for m in sweep_b}
         for w in measure:
-            extra = summarize_workload(by_b[w["id"]], w, config, baseline, machine)
+            extra = summarize_workload(by_b[w["id"]], w, config, baseline, machine, same_run)
             extra["sweep"] = "confirm"
             summaries.append(extra)
     code, problems = decide([s for s in summaries if s.get("sweep") != "confirm"])
@@ -956,6 +1125,8 @@ def main(argv=None):
         "machine": machine,
         "tools": tool_versions(),
         "source_hash": hash_sources(),
+        "reference_sha": ref_sha,
+        "same_run_R": SAME_RUN_R,
         "summaries": summaries,
         "draft_written": str(args.draft) if draft else None,
     }

@@ -1,7 +1,5 @@
 """Gate arithmetic. No Bend process: the fits and the margin formula are pure."""
 
-import contextlib
-import io
 import json
 import unittest
 from pathlib import Path
@@ -128,42 +126,23 @@ class MarginTests(unittest.TestCase):
 
 
 class DecisionTests(unittest.TestCase):
-    def test_uniform_slowdown_fails_absolute_and_stays_within(self):
-        machine = {"cpu_model": "test", "logical_cpus": 4}
-        baseline = {
-            "recorded": True,
-            "machine": machine,
-            "references": {
-                "dtlz2-time": {"median": 200.0, "margin": 0.20},
-            },
-            "fits": {"dtlz2-time": {"slope": 1.6, "endpoint_ratio": 30.0}},
-        }
+    def test_uniform_slowdown_fails_same_run_and_stays_within(self):
         fast = self._summary("dtlz2-time", "measure", "within", 210.0)
         uniform = self._summary("control-uniform", "uniform", "within", 420.0)
-        config = g.load_config()
-        fast["absolute"] = g.absolute_status(
-            fast["reference"],
-            {"id": "dtlz2-time", "role": "measure", "metric": "time"},
-            baseline,
-            machine,
-        )
-        uniform["absolute"] = g.absolute_status(
-            uniform["reference"],
-            {"id": "control-uniform", "role": "uniform", "metric": "time", "baseline_of": "dtlz2-time"},
-            baseline,
-            machine,
-        )
-        self.assertEqual(fast["absolute"], "pass")
-        self.assertEqual(uniform["absolute"], "fail")
+        self._attach_same_run(fast, 210.0, 208.0)
+        self._attach_same_run(uniform, 420.0, 208.0)
+        self.assertEqual(fast["same_run"]["status"], "pass")
+        self.assertEqual(uniform["same_run"]["status"], "fail")
         self.assertTrue(g.uniform_caught(uniform))
         code, problems = g.decide([fast, uniform])
         self.assertEqual(code, 0, problems)
-        # A missing baseline does not count the uniform control as caught.
+        # A missing reference does not count the uniform control as caught.
         bare = dict(uniform)
-        bare["absolute"] = "skipped-no-baseline"
-        code, _ = g.decide([fast, bare])
-        self.assertEqual(code, 2)
-        self.assertTrue(config["workloads"])
+        bare["same_run"] = {"status": "missing-reference"}
+        code, problems = g.decide([fast, bare])
+        self.assertEqual(code, 1)
+        self.assertIn("control-uniform:same-run:missing-reference", problems)
+        self.assertTrue(g.load_config()["workloads"])
 
     def test_quadratic_time_control_is_caught_by_the_endpoint_ratio(self):
         caught = {
@@ -234,21 +213,18 @@ class DecisionTests(unittest.TestCase):
         self.assertLess(time["endpoint_ratio"], time["ratio_ceiling"])
         self.assertLess(time["other_endpoint_ratio"], time["ratio_ceiling"])
 
-    def test_uniform_skipped_machine_is_not_caught(self):
-        skipped = {
+    def test_uniform_that_stays_under_the_ratio_is_not_caught(self):
+        missed = {
             "id": "control-uniform",
             "role": "uniform",
             "metric": "time",
             "fit_status": "within",
-            "absolute": "skipped-machine",
-            "reference": {"cpu": "unknown"},
+            "same_run": {"status": "pass", "ratio": 1.02},
         }
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            code, problems = g.decide([skipped])
+        code, problems = g.decide([missed])
         self.assertEqual(code, 1)
-        self.assertIn("control-uniform:absolute:not-fail", problems)
-        self.assertIn("::warning", err.getvalue())
-        self.assertFalse(g.uniform_caught(skipped))
+        self.assertIn("control-uniform:same-run:not-fail", problems)
+        self.assertFalse(g.uniform_caught(missed))
 
     def test_control_must_be_worse_not_merely_failing(self):
         caught = {"id": "control-quadratic", "role": "control", "metric": "time", "fit_status": "worse"}
@@ -258,7 +234,7 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(g.decide([missed])[0], 1)
         self.assertEqual(g.decide([straddling])[0], 1)
 
-    def test_unknown_cpu_fails_and_a_recorded_cpu_runs_the_check(self):
+    def test_time_absolute_is_not_the_pass_fail_gate(self):
         baseline = {
             "recorded": True,
             "machine": {"cpu_model": "A", "logical_cpus": 4},
@@ -274,46 +250,13 @@ class DecisionTests(unittest.TestCase):
                 "dtlz2-rss": {"median": 15000.0, "margin": 0.109},
             },
         }
-        unknown = {}
         status = g.absolute_status(
-            unknown,
+            {"median": 110.0},
             {"id": "dtlz2-time", "role": "measure", "metric": "time"},
             baseline,
             {"cpu_model": "C", "logical_cpus": 4},
         )
-        self.assertEqual(status, "skipped-machine")
-        summary = {
-            "id": "dtlz2-time",
-            "role": "measure",
-            "metric": "time",
-            "fit_status": "within",
-            "legacy": [],
-            "absolute": status,
-            "reference": unknown,
-        }
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            code, problems = g.decide([summary])
-        self.assertEqual(code, 1, problems)
-        self.assertIn("dtlz2-time:absolute:skipped-machine", problems)
-        self.assertIn("::warning", err.getvalue())
-        self.assertFalse(g.measure_ok(summary))
-        known = {"median": 221.0}
-        status = g.absolute_status(
-            known,
-            {"id": "dtlz2-time", "role": "measure", "metric": "time"},
-            baseline,
-            {"cpu_model": "B", "logical_cpus": 4},
-        )
-        self.assertEqual(status, "pass")
-        self.assertAlmostEqual(known["limit"], 221.0 * 1.077)
-        slow = {"median": 444.0}
-        status = g.absolute_status(
-            slow,
-            {"id": "control-uniform", "role": "uniform", "metric": "time", "baseline_of": "dtlz2-time"},
-            baseline,
-            {"cpu_model": "B", "logical_cpus": 4},
-        )
-        self.assertEqual(status, "fail")
+        self.assertEqual(status, "n/a")
         rss = {"median": 15200.0}
         status = g.absolute_status(
             rss,
@@ -322,6 +265,16 @@ class DecisionTests(unittest.TestCase):
             {"cpu_model": "C", "logical_cpus": 4},
         )
         self.assertEqual(status, "pass")
+        rss_summary = {
+            "id": "dtlz2-rss",
+            "role": "measure",
+            "metric": "rss",
+            "fit_status": None,
+            "legacy": [],
+            "absolute": "pass",
+            "reference": rss,
+        }
+        self.assertTrue(g.measure_ok(rss_summary))
 
     def test_legacy_ceiling_still_fails_a_steep_point_estimate(self):
         fit = {"slope": 2.6, "ys": [1.0, 2.0, 4.0, 8.0]}
@@ -374,6 +327,103 @@ class DecisionTests(unittest.TestCase):
             "legacy": [],
             "reference": {"cell": "m3p12n92", "median": median, "samples": [median], "cv": 0.0},
         }
+
+    def _attach_same_run(self, summary, candidate, reference):
+        status, ratio = g.same_run_status(candidate, reference)
+        summary["same_run"] = {
+            "status": status,
+            "candidate_median": candidate,
+            "reference_median": reference,
+            "ratio": ratio,
+            "R": g.SAME_RUN_R,
+        }
+        return summary
+
+
+class SameRunTests(unittest.TestCase):
+    """Same-run ratio. Fast and slow VMs both catch a fixed 2× plant."""
+
+    def _pair(self, candidate, reference, role="measure", name="dtlz2-time"):
+        summary = {
+            "id": name,
+            "role": role,
+            "metric": "time",
+            "fit_status": "within",
+            "legacy": [],
+            "reference": {
+                "cell": "m3p12n92",
+                "median": candidate,
+                "samples": [candidate],
+                "cv": 0.0,
+            },
+        }
+        status, ratio = g.same_run_status(candidate, reference)
+        summary["same_run"] = {
+            "status": status,
+            "candidate_median": candidate,
+            "reference_median": reference,
+            "ratio": ratio,
+            "R": g.SAME_RUN_R,
+        }
+        return summary
+
+    def test_r_is_above_measured_aa_noise_and_below_a_2x_plant(self):
+        self.assertEqual(g.SAME_RUN_R, 0.15)
+        self.assertGreater(g.SAME_RUN_R, 0.048)
+        self.assertLess(1.0 + g.SAME_RUN_R, 2.0)
+        status, ratio = g.same_run_status(1.0212, 1.0)
+        self.assertEqual(status, "pass")
+        self.assertAlmostEqual(ratio, 1.0212)
+        status, ratio = g.same_run_status(2.0, 1.0)
+        self.assertEqual(status, "fail")
+        self.assertAlmostEqual(ratio, 2.0)
+
+    def test_fast_vm_aa_passes_and_fixed_2x_fails(self):
+        # Fast 9V74 from PR #59: DTLZ2 110 ms, fixed 2× spin 224 ms.
+        # The old absolute limit 238.017 let that plant pass. Same-run does not.
+        fast = self._pair(110.0, 110.0)
+        uniform = self._pair(224.0, 110.0, role="uniform", name="control-uniform")
+        self.assertEqual(fast["same_run"]["status"], "pass")
+        self.assertEqual(uniform["same_run"]["status"], "fail")
+        self.assertGreater(uniform["same_run"]["ratio"], 1.0 + g.SAME_RUN_R)
+        self.assertTrue(g.uniform_caught(uniform))
+        self.assertEqual(g.decide([fast, uniform])[0], 0)
+
+    def test_slow_vm_aa_passes_and_fixed_2x_fails(self):
+        fast = self._pair(221.0, 221.0)
+        uniform = self._pair(442.0, 221.0, role="uniform", name="control-uniform")
+        self.assertEqual(fast["same_run"]["status"], "pass")
+        self.assertEqual(uniform["same_run"]["status"], "fail")
+        self.assertTrue(g.uniform_caught(uniform))
+        self.assertEqual(g.decide([fast, uniform])[0], 0)
+
+    def test_real_2x_candidate_regression_is_caught(self):
+        # Unchanged reference at 110 ms; candidate twice as slow.
+        slow = self._pair(220.0, 110.0)
+        self.assertEqual(slow["same_run"]["status"], "fail")
+        self.assertAlmostEqual(slow["same_run"]["ratio"], 2.0)
+        self.assertFalse(g.measure_ok(slow))
+        code, problems = g.decide([slow])
+        self.assertEqual(code, 1)
+        self.assertIn("dtlz2-time:fail", problems)
+
+    def test_stale_cpu_row_does_not_hide_a_2x_regression(self):
+        # Recorded 9V74 row is 221 ms, limit 238.017. A candidate at 220 ms
+        # would pass that absolute check and still be a 2× regression against
+        # a same-run reference at 110 ms.
+        baseline = json.loads((ROOT / "baseline.json").read_text(encoding="utf-8"))
+        row = baseline["references"]["dtlz2-time"]["by_cpu"]["AMD EPYC 9V74 80-Core Processor"]
+        self.assertEqual(row["median"], 221.0)
+        self.assertEqual(row["margin"], 0.077)
+        self.assertLess(220.0, 221.0 * 1.077)
+        slow = self._pair(220.0, 110.0)
+        self.assertEqual(g.decide([slow])[0], 1)
+
+    def test_baseline_time_rows_stay_in_the_file(self):
+        baseline = json.loads((ROOT / "baseline.json").read_text(encoding="utf-8"))
+        self.assertIn("by_cpu", baseline["references"]["dtlz2-time"])
+        self.assertIn("dtlz2-rss", baseline["references"])
+        self.assertIn("ratio_ceiling", baseline["references"]["dtlz2-time"])
 
 
 class OlsSeTests(unittest.TestCase):
