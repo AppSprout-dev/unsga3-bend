@@ -52,8 +52,9 @@ The 2026-09-30 run (seeds 1–15) is recorded in [ORACLE-CATALOG.md](ORACLE-CATA
 - both infeasible, unequal `cv` → the smaller `cv` wins
 - both infeasible, equal `cv` → mutual non-domination (objectives are not compared)
 - both feasible → Pareto, including the existing unequal-length rule (mutual non-domination)
+- NaN `cv` ranks as `+inf` (`rank_cv`): a finite violation beats NaN, and two NaN CVs tie
 
-Current C# `CompareConstraintDominated` and this tree both follow Deb: equal infeasible `cv` is mutual non-domination (`0`). `NDS.dominates` stays the Pareto predicate locked by `dominates_irreflexive`. [`src/cd_contract.bend`](../src/cd_contract.bend) locks the split.
+Current C# `CompareConstraintDominated` and this tree both follow Deb: equal infeasible `cv` is mutual non-domination (`0`). C# also treats a NaN CV as infeasible and worse than any finite CV; two NaN CVs tie. `NDS.dominates` stays the Pareto predicate locked by `dominates_irreflexive`. [`src/cd_contract.bend`](../src/cd_contract.bend) locks the split, including the kit `nan_cv` fronts `[[0],[1,2]]`.
 
 Both tournament modes take `cv` first. `PymooCompatible` (A/B default): if either parent is infeasible, the smaller `cv` wins and equal `cv` is a coin (rank and distance are not consulted). `RankNicheDistance`: a feasible parent beats an infeasible one; both infeasible and unequal `cv` → smaller `cv`; equal `cv` falls through to rank, then niche count, then perpendicular distance, then a coin. Feasible-only behavior of both modes is unchanged. A/B is not switched to `RankNicheDistance`.
 

@@ -1,9 +1,11 @@
 # Constraint-domination + offspring duplicate / odd-N contract.
 # Not an IGD run. cv 0 keeps Pareto. Equal infeasible CV is mutual
-# non-domination (objectives are not compared). PymooCompatible coins
-# on equal CV; RankNicheDistance falls through to rank. Seen set is
-# the survivor population. Odd N lets parent N-1 enter SBX; even N
-# pair lookups stay on the old cursor.
+# non-domination (objectives are not compared). NaN CV ranks worst
+# among finite violations; two NaN CVs are mutual (kit nan_cv:
+# fronts [[0],[1,2]]). PymooCompatible coins on equal CV;
+# RankNicheDistance falls through to rank. Seen set is the survivor
+# population. Odd N lets parent N-1 enter SBX; even N pair lookups
+# stay on the old cursor.
 
 import Base
 import ./individual.bend as Ind
@@ -39,6 +41,28 @@ def big_cv() -> Ind.Individual:
 
 def small_cv() -> Ind.Individual:
   Ind.set_constraints(Ind.from_objectives([1.0, 1.0]), [0.5])
+
+def nan_word() -> F32:
+  F32.div(0.0, 0.0)
+
+# Stamp a raw CV word. `set_constraints` sums positive g parts, so a
+# NaN constraint never lands in `cv`; the kit nan_cv case writes CV.
+def with_cv(ind: Ind.Individual, +cv: F32) -> Ind.Individual:
+  match ind:
+    case Ind.MkIndividual{x, f, g, _, rnk, nic, ar, pd, ev, lnk}:
+      Ind.MkIndividual{x, f, g, cv, rnk, nic, ar, pd, ev, lnk}
+
+def finite_cv1() -> Ind.Individual:
+  with_cv(Ind.from_objectives([0.0, 0.0]), 1.0)
+
+def nan_cv_00() -> Ind.Individual:
+  with_cv(Ind.from_objectives([0.0, 0.0]), nan_word())
+
+def nan_cv_99() -> Ind.Individual:
+  with_cv(Ind.from_objectives([9.0, 9.0]), nan_word())
+
+def nan_cv_pop() -> List<&2, Ind.Individual>:
+  finite_cv1() <> nan_cv_00() <> nan_cv_99() <> Nil{}
 
 def pair_pop(a: Ind.Individual, b: Ind.Individual) -> List<&2, Ind.Individual>:
   a <> b <> Nil{}
@@ -202,6 +226,9 @@ def main() -> IO(Unit):
     IO.print(line(Bool.and(is1(NDS.compare_pareto([0.0, 0.0], [1.0, 1.0])), Bool.and(Nat.is_eq(nfronts(eq_pop), 1n), Bool.and(on_front(eq_pop, 0n, 0n), on_front(eq_pop, 0n, 1n)))), "equal_cv_one_front"))
     IO.print(line(Bool.and(is2(NDS.compare_constraint(big_cv(), small_cv())), is1(NDS.compare_constraint(small_cv(), big_cv()))), "smaller_cv"))
     IO.print(line(Bool.and(Nat.is_eq(nfronts(cv_pop), 2n), Bool.and(on_front(cv_pop, 0n, 1n), on_front(cv_pop, 1n, 0n))), "smaller_cv_front"))
+    IO.print(line(Bool.and(is1(NDS.compare_constraint(finite_cv1(), nan_cv_00())), is2(NDS.compare_constraint(nan_cv_00(), finite_cv1()))), "finite_beats_nan_cv"))
+    IO.print(line(Bool.and(is0(NDS.compare_constraint(nan_cv_00(), nan_cv_99())), is0(NDS.compare_constraint(nan_cv_99(), nan_cv_00()))), "nan_cv_mutual"))
+    IO.print(line(Bool.and(Nat.is_eq(nfronts(nan_cv_pop()), 2n), Bool.and(on_front(nan_cv_pop(), 0n, 0n), Bool.and(on_front(nan_cv_pop(), 1n, 1n), on_front(nan_cv_pop(), 1n, 2n)))), "nan_cv_fronts"))
     IO.print(line(Bool.and(obj_is([1.0, 1.0], Tour.winner(Tour.pymoo(), feas_rank1(), infeas_rank0(), seed682())), nocoin(Tour.winner(Tour.pymoo(), feas_rank1(), infeas_rank0(), seed682()))), "pymoo_feas"))
     IO.print(line(Bool.and(obj_is([1.0, 1.0], Tour.winner(Tour.rank_niche(), feas_rank1(), infeas_rank0(), seed682())), nocoin(Tour.winner(Tour.rank_niche(), feas_rank1(), infeas_rank0(), seed682()))), "rn_feas"))
     IO.print(line(obj_is([0.3, 0.7], Tour.winner(Tour.pymoo(), cv_rank0(), cv_rank5(), seed682())), "pymoo_equal_cv_coin"))

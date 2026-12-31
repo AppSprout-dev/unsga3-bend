@@ -3,6 +3,8 @@
 # `sort` uses Deb constraint-domination: feasible beats infeasible;
 # both infeasible and unequal CV → smaller CV; equal CV is mutual
 # non-domination (objectives are not compared). Both feasible → Pareto.
+# NaN CV ranks as +inf (`rank_cv`) so a finite violation beats NaN and
+# two NaNs tie, matching C# CompareConstraintDominated on those pairs.
 # `dominates` stays the Pareto predicate (law dominates_irreflexive).
 # Zero constraints (cv 0) keeps today's Pareto fronts.
 #
@@ -107,6 +109,7 @@ def compare_cd.infeas(+cva: F32, +cvb: F32, a_lt: Bool, b_lt: Bool) -> Nat:
 # 0 mutual, 1 a dominates b, 2 b dominates a.
 # Feasible (cv ≤ 0) beats infeasible. Both feasible → Pareto,
 # including unequal objective lengths (mutual non-domination).
+# Callers pass ranked CV (`rank_cv`): NaN has already become +inf.
 def compare_cd.feas(
   +fa: List<&2, F32>,
   +fb: List<&2, F32>,
@@ -125,8 +128,15 @@ def compare_cd.feas(
     case False{} False{}:
       compare_cd.infeas(cva, cvb, F32.is_lt(cva, cvb), F32.is_lt(cvb, cva))
 
+# Total CV rank: NaN → +inf, otherwise the raw word. Non-NaN is identity,
+# so finite / ±inf CV keeps the previous `compare_cd.feas` path.
+def rank_cv(+cv: F32) -> F32:
+  Bool.pick(F32, F32.is_ne(cv, cv), F32.div(1.0, 0.0), cv)
+
 def compare_cd(+fa: List<&2, F32>, +fb: List<&2, F32>, +cva: F32, +cvb: F32) -> Nat:
-  compare_cd.feas(fa, fb, cva, cvb, F32.is_le(cva, 0.0), F32.is_le(cvb, 0.0))
+  +ra = rank_cv(cva)
+  +rb = rank_cv(cvb)
+  compare_cd.feas(fa, fb, ra, rb, F32.is_le(ra, 0.0), F32.is_le(rb, 0.0))
 
 def compare_constraint(+a: Ind.Individual, +b: Ind.Individual) -> Nat:
   compare_cd(Ind.objectives(a), Ind.objectives(b), Ind.constraint_violation(a), Ind.constraint_violation(b))

@@ -46,6 +46,8 @@ python3 ab/fixture_check.py
 
 `dump_csharp_run.py` skips without `UNSGA3_CS_ROOT` / `dotnet`. `dump_pymoo_nsga3.py` skips without pymoo. Install the pymoo column from [`ab/requirements-oracle.txt`](../ab/requirements-oracle.txt) (`pymoo==0.6.2`, `numpy==1.26.4`). Do not invent a front or IGD.
 
+Unpinned `pymoo 0.6.2.1` + `numpy 2.6.0` moved the ZDT2 seed-1 pymoo IGD from `0.316146` (`n=7`) to `0.841042` (`n=3`) (ZDT1 `0.238437`→`0.230381`, DTLZ2 `0.001733`→`0.002009`). Any future bump of `ab/requirements-oracle.txt` must re-measure and republish these tables, not just bump versions.
+
 ## Host for the tables below
 
 - Date: 2026-11-26
