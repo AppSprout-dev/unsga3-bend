@@ -72,6 +72,13 @@ LEGACY_EXPONENT_MARGIN = 0.40
 LEGACY_RATIO_MARGIN = 1.75
 LEGACY_RSS_RATIO_MARGIN = 1.15
 
+# Planted uniform slowdown. 2× is the old fixed spin (another run_ms).
+# When that would land at or under the absolute limit on this runner,
+# the spin is sized so the expected median is LIMIT_MULTIPLE × the limit.
+UNIFORM_MIN_FACTOR = 2.0
+UNIFORM_LIMIT_MULTIPLE = 1.25
+UNIFORM_EXTRA_MILLI_DEFAULT = 1000
+
 
 def load_config(path=None):
     with open(path or CONFIG_PATH, encoding="utf-8") as f:
@@ -449,6 +456,92 @@ def run_workload(binary, workload, config, cache):
     return {"id": workload["id"], "cells": cells}
 
 
+def absolute_limit(workload, baseline, machine):
+    """Numeric absolute limit the gate will apply, or None if the check cannot run.
+
+    Same lookup as absolute_status. Does not change any stored median or margin.
+    """
+    if workload["role"] not in ("measure", "uniform"):
+        return None
+    if not baseline or not baseline.get("recorded"):
+        return None
+    base_refs = baseline.get("references") or {}
+    key = workload.get("baseline_of") or workload["id"]
+    if key not in base_refs:
+        return None
+    base = base_refs[key]
+    metric = workload.get("metric")
+    if metric in ("time", "wall"):
+        if base.get("by_cpu"):
+            row = cpu_row(base, machine)
+            if row is None:
+                return None
+            median = float(row["median"])
+            margin = float(row["margin"])
+        elif not same_machine(machine, baseline.get("machine") or {}):
+            return None
+        else:
+            median = float(base["median"])
+            margin = float(base["margin"])
+    else:
+        median = float(base["median"])
+        margin = float(base["margin"])
+    return median * (1.0 + margin)
+
+
+def uniform_target_median(local_median, limit):
+    """Expected control median: at least 2× local, and 1.25× the limit when known."""
+    target = UNIFORM_MIN_FACTOR * float(local_median)
+    if limit is not None and float(limit) > 0.0:
+        target = max(target, UNIFORM_LIMIT_MULTIPLE * float(limit))
+    return target
+
+
+def uniform_extra_milli(local_median, limit):
+    """Extra spin as thousandths of this sample's run_ms. Never below the old 2× plant."""
+    local = float(local_median)
+    if local <= 0.0:
+        return UNIFORM_EXTRA_MILLI_DEFAULT
+    target = uniform_target_median(local, limit)
+    extra = max(0.0, target / local - 1.0)
+    milli = int(math.ceil(extra * 1000.0 - 1e-9))
+    return max(UNIFORM_EXTRA_MILLI_DEFAULT, milli)
+
+
+def calibrate_uniform(binary, config, cache, baseline, machine):
+    """Time unmodified DTLZ2 at the reference N on this runner, then size the spin.
+
+    Reuses the dtlz2-time cache when that cell was already measured.
+    """
+    fast = workload_by_id(config, "dtlz2-time")
+    uniform = workload_by_id(config, "control-uniform")
+    cell = uniform.get("reference") or fast.get("reference")
+    samples = measure_cell(binary, fast, cell, config, cache)
+    local = median([metric_of(s, "time") for s in samples])
+    limit = absolute_limit(uniform, baseline, machine)
+    extra_milli = uniform_extra_milli(local, limit)
+    target = uniform_target_median(local, limit)
+    return {
+        "cell": cell,
+        "local_median": local,
+        "limit": limit,
+        "target": target,
+        "factor": 1.0 + extra_milli / 1000.0,
+        "extra_milli": extra_milli,
+        "cpu": machine.get("cpu_model"),
+    }
+
+
+def with_uniform_burn(workloads, extra_milli):
+    out = []
+    for w in workloads:
+        if w.get("role") == "uniform":
+            w = dict(w)
+            w["burn"] = int(extra_milli)
+        out.append(w)
+    return out
+
+
 def reference_point(measured, cell_id):
     for cell, samples in measured["cells"]:
         if cell == cell_id:
@@ -524,25 +617,13 @@ def absolute_status(reference, workload, baseline, machine):
     key = workload.get("baseline_of") or workload["id"]
     if key not in base_refs:
         return "skipped-no-baseline"
-    base = base_refs[key]
     reference["cpu"] = machine.get("cpu_model")
-    metric = workload.get("metric")
-    if metric in ("time", "wall"):
-        if base.get("by_cpu"):
-            row = cpu_row(base, machine)
-            if row is None:
-                return "skipped-machine"
-            median = float(row["median"])
-            margin = float(row["margin"])
-        elif not same_machine(machine, baseline.get("machine") or {}):
+    limit = absolute_limit(workload, baseline, machine)
+    if limit is None:
+        metric = workload.get("metric")
+        if metric in ("time", "wall"):
             return "skipped-machine"
-        else:
-            median = float(base["median"])
-            margin = float(base["margin"])
-    else:
-        median = float(base["median"])
-        margin = float(base["margin"])
-    limit = median * (1.0 + margin)
+        return "skipped-no-baseline"
     reference["limit"] = limit
     if reference["median"] > limit + 1e-9:
         return "fail"
@@ -780,8 +861,9 @@ def select_workloads(config, only):
     return [w for w in config["workloads"] if w["id"] in wanted]
 
 
-def run_sweep(binary, workloads, config):
-    cache = {}
+def run_sweep(binary, workloads, config, cache=None):
+    if cache is None:
+        cache = {}
     return [run_workload(binary, w, config, cache) for w in workloads]
 
 
@@ -872,6 +954,15 @@ def format_report(summaries, code, problems):
                 f"{s['id']} absolute {s['absolute']} "
                 f"median={ref.get('median', float('nan')):.4g}{limit_bit}{cpu_bit}"
             )
+        cal = s.get("calibration")
+        if cal:
+            limit = cal.get("limit")
+            limit_bit = f"{limit:.4f}" if isinstance(limit, (int, float)) else "none"
+            lines.append(
+                f"{s['id']} calibrate local={cal['local_median']:.4g} "
+                f"limit={limit_bit} target={cal['target']:.4g} "
+                f"factor={cal['factor']:.4f} extra_milli={cal['extra_milli']}"
+            )
     if problems:
         lines.append("problems: " + "; ".join(problems))
     return "\n".join(lines) + "\n"
@@ -925,12 +1016,21 @@ def main(argv=None):
     if args.baseline.exists():
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
     measure = [w for w in workloads if w["role"] == "measure"]
-    sweep_a = run_sweep(binary, workloads, config)
+    cache = {}
+    calibration = None
+    if any(w.get("role") == "uniform" for w in workloads):
+        calibration = calibrate_uniform(binary, config, cache, baseline, machine)
+        workloads = with_uniform_burn(workloads, calibration["extra_milli"])
+    sweep_a = run_sweep(binary, workloads, config, cache)
     sweep_b = run_sweep(binary, measure, config) if args.sweeps >= 2 else None
     by_id = {m["id"]: m for m in sweep_a}
     summaries = [
         summarize_workload(by_id[w["id"]], w, config, baseline, machine) for w in workloads
     ]
+    if calibration is not None:
+        for s in summaries:
+            if s.get("role") == "uniform":
+                s["calibration"] = calibration
     attach_raw(summaries, sweep_a)
     if sweep_b is not None:
         by_b = {m["id"]: m for m in sweep_b}

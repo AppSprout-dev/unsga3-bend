@@ -25,7 +25,7 @@ Preconditions: doctor passes, including clang 14+ and current Bend (`bend update
   python3 bench/scale_gate.py --run --report "$EVIDENCE/scaling/report.json"
   ```
 
-  Pass is exit 0. The report's `exit` field is 0 and `problems` is empty.
+  Pass is exit 0. The report's `exit` field is 0 and `problems` is empty. The uniform control's spin is sized from this runner's DTLZ2 reference and the absolute limit for this CPU; see `bench/README.md`.
 - **Unlisted CPU.** Exit 1. `problems` names `dtlz2-time:absolute:skipped-machine`, `dtlz2-wall:absolute:skipped-machine`, `dtlz2-r:absolute:skipped-machine`, and `control-uniform:absolute:not-fail`. The uniform spin is only caught when that absolute check runs and fails. The N² time loop is still caught by its endpoint ratio, and the N² allocation is still `worse`. That is the documented failure. Do not edit `bench/baseline.json`, a ceiling, `max_exponent`, or a margin.
 
 ## Gotchas

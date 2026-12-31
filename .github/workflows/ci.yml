@@ -151,8 +151,8 @@ jobs:
       # Two sweeps only while baseline.json is unrecorded, so the margin
       # is measured on this runner. A recorded baseline is one sweep.
       # Exit 2 until that draft is committed. Controls are in the same run:
-      # the N² loop and the N² allocation must be worse, and the uniform
-      # 2× spin must miss the slope and fail the absolute check.
+      # the N² loop and the N² allocation must be worse, and the calibrated
+      # uniform spin must miss the slope and fail the absolute check.
       - name: Scaling gate
         run: |
           if python3 -c 'import json,sys; sys.exit(0 if json.load(open("bench/baseline.json")).get("recorded") else 1)'; then

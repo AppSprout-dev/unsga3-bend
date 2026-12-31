@@ -47,11 +47,15 @@ The previous point-estimate checks are still applied and are not raised: time-vs
 | `alloc-linear` | cons cells `1000·n`, n=400..3200 (8×) | RSS within, allowed 1.35; absolute at `a3200` |
 | `control-quadratic` | same N grid, `16000` repeats of an N² add loop | endpoint ratio **over** 46.671. The slope interval meets the algorithm's, so `worse` is not the check |
 | `control-alloc` | cons cells `n·n`, n=800..6400 (8×) | **worse** on RSS. Exit 1 otherwise |
-| `control-uniform` | same N grid, then a spin of another `run_ms` | time stays **within**, and absolute time **fails** against the `dtlz2-time` reference |
+| `control-uniform` | same N grid, then a spin sized on this runner | time stays **within**, and absolute time **fails** against the `dtlz2-time` reference |
 
 `dtlz2-extra` (M=5 and M=8) and `dtlz2-floor` (`m0idle`) are recorded and not fitted. A miss on one named check fails the run even when some other check already failed.
 
 `m3p12n92` on the uniform control is compared with the fast reference, not with a stored copy of the slowed median. A stored copy would make 2× look normal.
+
+The absolute limit is the committed row for this runner's CPU: `median × (1 + margin)`. On EPYC 9V74 that is 221 × 1.077 = 238.017 ms. The old plant always spun another `run_ms` after Run, so the control median tracked **this VM's** DTLZ2 time, not the recorded baseline. PR #59 run 52940539209 attempt 1 landed on a fast 9V74: DTLZ2 N=92 median 110 ms, spin median 224 ms, and 224 < 238.017, so the absolute check passed and the job printed `control-uniform:absolute:not-fail`. Attempt 2 on EPYC 7763 had DTLZ2 132 ms, spin 262 ms, limit 216.944, and the same fixed 2× plant did trip.
+
+The live plant still starts from that 2× spin. Before the uniform cells run, the gate times unmodified DTLZ2 at `m3p12n92` on this runner (reusing the `dtlz2-time` samples when that cell is already in the sweep) and reads the same absolute limit the check will apply. The expected control median is `max(2 × local, 1.25 × limit)`. The driver then spins `run_ms × extra_milli / 1000` with `extra_milli ≥ 1000`. A runner whose 2× already clears 1.25 × limit keeps the old plant. A faster runner lengthens the spin. No ceiling, `max_exponent`, margin, or baseline row is changed. An unlisted CPU still has no time limit, so the spin stays 2× and the job still fails `skipped-machine`.
 
 ## Runner results
 
@@ -92,7 +96,7 @@ Uniform spin, N=92, against the fast limit for that same CPU:
 | Xeon 6973P-C | 143.5 ms | 0.249 | 179.2315 ms | 286 ms | 59.6% |
 | Xeon Platinum 8573C | 271 ms | 0.056 | 286.176 ms | 560 ms | 95.7% |
 
-The 7763 margin is the two-sweep formula, and its spin is the confirmation sweep. The 9V74 and 8573C margins are `5 ×` that one run's sample CV, rounded up, and their spins are that run. The 9V45 and 6975P-C spins are the smallest uniform median on the VMs in the row, which is the closest the control came to the limit. On every model the spin is **within** on the slope and **fail** on the absolute check.
+The 7763 margin is the two-sweep formula, and its spin is the confirmation sweep. The 9V74 and 8573C margins are `5 ×` that one run's sample CV, rounded up, and their spins are that run. The 9V45 and 6975P-C spins are the smallest uniform median on the VMs in the row, which is the closest the control came to the limit. Those rows are the old fixed 2× plant on VMs near the recorded baseline. A later 9V74 VM at 110 ms produced a 224 ms spin, under the 238.017 ms limit. The calibrated plant sizes the spin from this runner so the expected median stays above that same limit. On every listed model the spin is **within** on the slope and **fail** on the absolute check.
 
 Wall time on the confirmation sweep: slope 1.7810, interval [1.5780, 1.9840], r² 0.9933. **Within** 2.35. Reference median 210.357 ms, margin **0.044**. Wall reference medians: 9V74 stays 223.044 ms (margin 0.074, limit 239.549 ms). On the multi-VM rows, 9V45 is 149.411 ms (margin 0.139), 6975P-C is 235.984 ms (margin 0.095), and 6973P-C is 145.188 ms (margin 0.235, limit 179.308 ms).
 
@@ -137,7 +141,7 @@ M=5 p=4 N=70 was 169 ms, M=8 p=2 N=36 was 74 ms, M=8 p=3 N=120 was 550 ms, all o
 - Algorithm RSS cannot span 8× above the runtime floor inside the job. The slope series is the cons-cell allocation. N=3000 gens=1 is the absolute RSS cell.
 - The N² allocation series starts at n=800. n=400 is still on the floor, and that single point made the interval inconclusive.
 - Time vs R is allowed to be flat. Association is linear in R and the sort does not read R, so a series that stays under 2× is skipped when its upper bound is still at or under 1.35. A steep series still fails.
-- `bench/slow_pass.bend` is the old N³ `List.get` walk. It stays in the tree and is not the live control. On the merged gate the N=92 burn at weight 600 was 3289 ms. The same weight at N=368 is about (368/92)³ ≈ 64× that, on the order of 200 s per sample, which does not fit six runs across an 8× grid. A synthetic cubic series is unit-tested as **worse**. The live controls are the N² loop, the N² allocation, and the uniform 2× spin.
+- `bench/slow_pass.bend` is the old N³ `List.get` walk. It stays in the tree and is not the live control. On the merged gate the N=92 burn at weight 600 was 3289 ms. The same weight at N=368 is about (368/92)³ ≈ 64× that, on the order of 200 s per sample, which does not fit six runs across an 8× grid. A synthetic cubic series is unit-tested as **worse**. The live controls are the N² loop, the N² allocation, and the calibrated uniform spin.
 - The previous exponent-drift and endpoint-ratio checks stay beside the new interval and the reference median.
 - Slack 0.35 and r² 0.75 are adopted constants. They are not refit from this tree. A GitHub r² that lands on the floor gets written down here; the floor is not lowered to hide it.
 - Two sweeps run only while the baseline is unrecorded, so the margin comes from the runner. After that draft is committed, the job is one sweep. The N=3000 cell is about 18 s, and six samples of it are not doubled on later runs.

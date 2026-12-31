@@ -376,6 +376,99 @@ class DecisionTests(unittest.TestCase):
         }
 
 
+class UniformCalibrationTests(unittest.TestCase):
+    """The planted spin is sized on this runner. Limits stay the committed ones."""
+
+    UNIFORM = {
+        "id": "control-uniform",
+        "role": "uniform",
+        "metric": "time",
+        "baseline_of": "dtlz2-time",
+    }
+    CPU_9V74 = {"cpu_model": "AMD EPYC 9V74 80-Core Processor", "logical_cpus": 4}
+
+    def _baseline(self):
+        return json.loads((ROOT / "baseline.json").read_text(encoding="utf-8"))
+
+    def test_fast_9v74_old_2x_lands_under_the_limit(self):
+        # PR #59 run 52940539209 attempt 1: local DTLZ2 110 ms, fixed 2× spin
+        # 224 ms, 9V74 limit 221 × 1.077 = 238.017. Absolute check passed, so
+        # the planted control was not caught.
+        baseline = self._baseline()
+        limit = g.absolute_limit(self.UNIFORM, baseline, self.CPU_9V74)
+        self.assertAlmostEqual(limit, 238.017)
+        local = 110.0
+        old_median = 224.0
+        self.assertLess(g.UNIFORM_MIN_FACTOR * local, limit)
+        self.assertLess(old_median, limit)
+        old = {"median": old_median}
+        self.assertEqual(g.absolute_status(old, self.UNIFORM, baseline, self.CPU_9V74), "pass")
+        missed = {
+            "id": "control-uniform",
+            "role": "uniform",
+            "metric": "time",
+            "fit_status": "within",
+            "absolute": "pass",
+        }
+        code, problems = g.decide([missed])
+        self.assertEqual(code, 1)
+        self.assertIn("control-uniform:absolute:not-fail", problems)
+
+    def test_fast_9v74_calibrated_spin_clears_the_limit(self):
+        baseline = self._baseline()
+        limit = g.absolute_limit(self.UNIFORM, baseline, self.CPU_9V74)
+        local = 110.0
+        extra = g.uniform_extra_milli(local, limit)
+        self.assertGreater(extra, g.UNIFORM_EXTRA_MILLI_DEFAULT)
+        expected = local * (1.0 + extra / 1000.0)
+        self.assertGreater(expected, limit)
+        self.assertGreaterEqual(expected + 1e-9, g.UNIFORM_LIMIT_MULTIPLE * limit)
+        planted = {"median": expected}
+        self.assertEqual(g.absolute_status(planted, self.UNIFORM, baseline, self.CPU_9V74), "fail")
+        caught = {
+            "id": "control-uniform",
+            "role": "uniform",
+            "metric": "time",
+            "fit_status": "within",
+            "absolute": "fail",
+        }
+        self.assertTrue(g.uniform_caught(caught))
+        self.assertEqual(g.decide([caught])[0], 0)
+
+    def test_runner_near_the_baseline_keeps_the_2x_plant(self):
+        limit = 221.0 * 1.077
+        self.assertEqual(g.uniform_extra_milli(221.0, limit), g.UNIFORM_EXTRA_MILLI_DEFAULT)
+        self.assertGreater(g.UNIFORM_MIN_FACTOR * 221.0, limit)
+
+    def test_calibration_never_shortens_the_old_spin(self):
+        cases = (
+            (110.0, 238.017),
+            (132.0, 216.944),
+            (208.0, 216.944),
+            (147.0, 168.903),
+            (50.0, None),
+        )
+        for local, limit in cases:
+            extra = g.uniform_extra_milli(local, limit)
+            self.assertGreaterEqual(extra, g.UNIFORM_EXTRA_MILLI_DEFAULT, (local, limit))
+            expected = local * (1.0 + extra / 1000.0)
+            self.assertGreaterEqual(expected + 1e-9, g.UNIFORM_MIN_FACTOR * local)
+            if limit is not None:
+                self.assertGreater(expected, limit)
+
+    def test_committed_limits_are_unchanged(self):
+        baseline = self._baseline()
+        time = baseline["references"]["dtlz2-time"]["by_cpu"]
+        self.assertEqual(time["AMD EPYC 9V74 80-Core Processor"]["median"], 221.0)
+        self.assertEqual(time["AMD EPYC 9V74 80-Core Processor"]["margin"], 0.077)
+        self.assertEqual(time["AMD EPYC 7763 64-Core Processor"]["median"], 208.0)
+        self.assertEqual(time["AMD EPYC 7763 64-Core Processor"]["margin"], 0.043)
+        self.assertAlmostEqual(
+            g.absolute_limit(self.UNIFORM, baseline, self.CPU_9V74),
+            221.0 * 1.077,
+        )
+
+
 class OlsSeTests(unittest.TestCase):
     def test_zero_residual_has_zero_width(self):
         fit = g.ols([1, 2, 4, 8], [1, 2, 4, 8])

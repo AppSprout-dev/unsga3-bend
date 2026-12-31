@@ -3,9 +3,10 @@
 #   ./scale_run --threads 1 <cell-id> gens=<N> burn=<P> mode=<name>
 #
 # `--threads` is a Bend runtime flag and is ignored here. `mode=` is
-# fast (Run), uniform (Run, then spin until the clock has moved by another
-# run_ms), quad (O(N²) arithmetic, no Run), cubic (Run, then slow_pass),
-# alloc (cons list of 1000*N), alloc2 (cons list of N*N).
+# fast (Run), uniform (Run, then spin; omitted burn or burn<1000 spins
+# another run_ms, burn>=1000 spins run_ms * burn / 1000), quad (O(N²)
+# arithmetic, no Run), cubic (Run, then slow_pass), alloc (cons list of
+# 1000*N), alloc2 (cons list of N*N).
 # A bare `slow` is mode=cubic. Omitted gens falls back to 16.
 # Cell ids and sizes must match bench/gate.config.json.
 #
@@ -139,8 +140,9 @@ def chunk(fuel: Nat, acc: F32) -> F32:
       chunk(f, F32.add(acc, 1.0))
 
 # Fuel shrinks every chunk so the recursion is structural. The clock stops
-# it earlier. 200000 chunks is the cap, not the expected depth: each step
-# does 8000 additions before the next read.
+# it earlier. 2000000 chunks is the cap, not the expected depth: each step
+# does 8000 additions before the next read. The higher cap covers a
+# calibrated spin that is longer than one extra run_ms.
 def drag.spin(fuel: Nat, cont: Bool, +target: Nat, acc: F32) -> IO(F32):
   match fuel cont:
     case 0n False{}:
@@ -158,7 +160,19 @@ def drag.spin(fuel: Nat, cont: Bool, +target: Nat, acc: F32) -> IO(F32):
 def drag(extra: Nat) -> IO(F32):
   do IO<F32>:
     t0 : Nat <- IO.now()
-    drag.spin(200000n, True{}, Nat.add(t0, extra), 0.0)
+    drag.spin(2000000n, True{}, Nat.add(t0, extra), 0.0)
+
+# Default burn (1) keeps the old 2× plant: spin another run_ms.
+# The gate passes burn>=1000 as extra thousandths of run_ms.
+def extra_spin.pick(short: Bool, +run_ms: Nat, +passes: Nat) -> Nat:
+  match short:
+    case True{}:
+      run_ms
+    case False{}:
+      Nat.div(Nat.mul(run_ms, passes), 1000n)
+
+def extra_spin(+run_ms: Nat, +passes: Nat) -> Nat:
+  extra_spin.pick(Nat.is_lt(passes, 1000n), run_ms, passes)
 
 def show_lines(
   +cell: String,
@@ -216,7 +230,8 @@ def emit_uniform(
   +m: Nat,
   +p: Nat,
   +pop_n: Nat,
-  +gens: Nat
+  +gens: Nat,
+  +passes: Nat
 ) -> IO(Unit):
   do IO<Unit>:
     +t0 : Nat <- IO.now()
@@ -226,7 +241,7 @@ def emit_uniform(
     )
     +t1 : Nat <- IO.now()
     +run_ms : Nat = Nat.sub(t1, t0)
-    spun : F32 <- drag(run_ms)
+    spun : F32 <- drag(extra_spin(run_ms, passes))
     +t2 : Nat <- IO.now()
     nlen : Nat = Util.list_len(Ind.Individual, pop)
     +algo : Nat = Nat.sub(t2, t0)
@@ -390,7 +405,7 @@ def start.uniform(
 ) -> IO(Unit):
   match eq:
     case True{}:
-      emit_uniform(cell, m, p, pop_n, gens)
+      emit_uniform(cell, m, p, pop_n, gens, passes)
     case False{}:
       start.quad(String.eq(mode, "quad"), mode, cell, m, p, pop_n, gens, passes)
 
